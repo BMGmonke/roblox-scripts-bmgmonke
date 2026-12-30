@@ -2616,10 +2616,6 @@ processStable(p, o, o.candidate, now)
 end
 end
 if o.active and now - (o.started or now) > 120 then resetReceiver(o) end
-if o.complete and now - (o.last or 0) > 8 then
-for i = 0, MAX - 1 do drop(o, i) end
-o.complete = false
-end
 end
 for p, o in others do
 if p.Parent ~= Players then
