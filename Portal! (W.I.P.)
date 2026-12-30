@@ -2345,27 +2345,151 @@ end
 put(i, d[1], d[2], d[3], d[4])
 end
 end
-local remote = game:GetService("ReplicatedStorage"):WaitForChild("PortalMultiplayer", 15)
-if not remote or not remote:IsA("RemoteEvent") then
-warn("PORTAL: multiplayer server script missing; local portal mode only")
-return
-end
-local others = {}
+local STEP, HOLD = 0.2, 0.15
+local SYMBOL_BITS, SYMBOL_MASK = 12, 4095
+local TOTAL_BITS = MAX * 8 * 16
+local SYMBOL_COUNT = math.ceil(TOTAL_BITS / SYMBOL_BITS)
+local MARKERS = {0xABC, 0x123, 0xABC, 0x123}
+local others, pending, pendingHash = {}, nil, nil
+local busy, lastSentHash, scanClock = false, nil, 0
 local status = Instance.new("TextLabel", gui)
-status.Position, status.Size = UDim2.new(0, 8, 1, -28), UDim2.fromOffset(330, 20)
+status.Position, status.Size = UDim2.new(0, 8, 1, -28), UDim2.fromOffset(360, 20)
 status.BackgroundTransparency, status.TextColor3 = 0.4, Color3.new(1, 1, 1)
 status.BackgroundColor3, status.TextSize = Color3.new(0, 0, 0), 14
+
+local function offsetFor(code)
+local x = code % 32
+local y = math.floor(code / 32) % 32
+local z = math.floor(code / 1024) % 32
+return Vector3.new(x, y, z) * STEP
+end
+
+local function makeSymbols(packet)
+local out, value, count = {}, 0, 0
+for i = 0, MAX * 8 - 1 do
+local word = packet[i] or 0
+for bit = 15, 0, -1 do
+value = value * 2 + bit32.band(bit32.rshift(word, bit), 1)
+count += 1
+if count == SYMBOL_BITS then
+out[#out + 1] = value
+value, count = 0, 0
+end
+end
+end
+if count > 0 then out[#out + 1] = value * 2 ^ (SYMBOL_BITS - count) end
+return out
+end
+
+local function fingerprint()
+local h = 1
+for i = 0, MAX * 8 - 1 do
+local slot, field = i // 8, i % 8
+local kind = words[slot * 8] or 0
+if slot ~= ME and not (field == 3 and kind >= 5) then
+h = (h * 131 + (words[i] or 0)) % 2147483647
+end
+end
+return h
+end
+
+local function copyWords()
+local packet = {}
+for i = 0, MAX * 8 - 1 do packet[i] = words[i] or 0 end
+return packet
+end
+
+local function setCharacterHidden(char, hidden, cache)
+if not char then return end
+for _, d in char:GetDescendants() do
+if d:IsA("BasePart") then
+if hidden then
+if cache[d] == nil then cache[d] = d.LocalTransparencyModifier end
+d.LocalTransparencyModifier = 1
+elseif cache[d] ~= nil then
+d.LocalTransparencyModifier = cache[d]
+cache[d] = nil
+end
+end
+end
+end
+
+local function sendPacket(packet)
+local char = player.Character
+local hum = char and char:FindFirstChildOfClass("Humanoid")
+local root = char and char:FindFirstChild("HumanoidRootPart")
+if not char or not hum or not root or hum.Health <= 0 or hum.SeatPart then return false end
+if hum.MoveDirection.Magnitude > 0.05 or root.AssemblyLinearVelocity.Magnitude > 1.5 then return false end
+
+local originalCF, originalVelocity = root.CFrame, root.AssemblyLinearVelocity
+local oldAutoRotate, oldWalkSpeed, oldJumpPower = hum.AutoRotate, hum.WalkSpeed, hum.JumpPower
+local hiddenCache = {}
+local firstCode = MARKERS[1]
+local anchor = originalCF.Position - offsetFor(firstCode)
+local symbols = makeSymbols(packet)
+local ok, err = pcall(function()
+hum.AutoRotate, hum.WalkSpeed, hum.JumpPower = false, 0, 0
+setCharacterHidden(char, true, hiddenCache)
+local function hold(code)
+local target = CFrame.new(anchor + offsetFor(code)) * originalCF.Rotation
+root.CFrame = target
+root.AssemblyLinearVelocity = Vector3.zero
+local untilTime = os.clock() + HOLD
+while os.clock() < untilTime do
+if not root.Parent or hum.Health <= 0 then error("character changed during transmission") end
+root.CFrame = target
+root.AssemblyLinearVelocity = Vector3.zero
+RunService.Heartbeat:Wait()
+end
+end
+for i, marker in MARKERS do
+hold((i - 1) * 4096 + marker)
+end
+for i, symbol in symbols do
+local seq = (i + 3) % 8
+hold(seq * 4096 + symbol)
+end
+end)
+if root.Parent then
+root.CFrame = originalCF
+root.AssemblyLinearVelocity = originalVelocity
+end
+if hum.Parent then
+hum.AutoRotate, hum.WalkSpeed, hum.JumpPower = oldAutoRotate, oldWalkSpeed, oldJumpPower
+end
+setCharacterHidden(char, false, hiddenCache)
+if not ok then warn("PORTAL movement transmit interrupted:", err) end
+return ok
+end
+
+local function decodeSymbols(symbols)
+local result = {}
+local bitIndex = 0
+for _, symbol in symbols do
+for bit = SYMBOL_BITS - 1, 0, -1 do
+if bitIndex < TOTAL_BITS then
+local wi = bitIndex // 16
+local shift = 15 - (bitIndex % 16)
+local one = bit32.band(bit32.rshift(symbol, bit), 1)
+result[wi] = (result[wi] or 0) + bit32.lshift(one, shift)
+end
+bitIndex += 1
+end
+end
+for i = 0, MAX * 8 - 1 do result[i] = result[i] or 0 end
+return result
+end
+
 local function drop(o, i)
 if o.parts[i] then o.parts[i].part:Destroy() o.parts[i] = nil end
 end
+
 local function show(o, i, char)
 local b = i * 8
 local w = o.words
 local kind = w[b]
 if not kind or kind == 0 then drop(o, i) return end
-for k = 1, 7 do
-if not w[b + k] then return end
-end
+for k = 1, 7 do if not w[b + k] then return end end
 local shown = o.parts[i]
 if shown and shown.kind ~= kind then drop(o, i) shown = nil end
 local pos = Vector3.new(w[b + 1] - 32768, w[b + 2] - 32768, w[b + 3] - 32768) / 10
@@ -2408,44 +2532,112 @@ end
 shown.part.Size = SIZES[kind] and SIZES[kind] * (size * k) or Vector3.new(RADIUS * 2 * (kind == 2 and WIDE or 1), RADIUS * 2, 0.05) * (size * k)
 shown.part.CFrame = cf
 end
-remote.OnClientEvent:Connect(function(sender, packet)
-if sender == player or typeof(packet) ~= "table" then return end
-local o = others[sender] or {words = {}, parts = {}}
-others[sender] = o
-for i = 0, MAX * 8 - 1 do
-local v = packet[i + 1]
-if typeof(v) == "number" then o.words[i] = v end
+
+local function resetReceiver(o)
+if o.hiddenChar then setCharacterHidden(o.hiddenChar, false, o.hiddenCache or {}) end
+o.hiddenChar, o.hiddenCache, o.active = nil, nil, false
+o.history, o.symbols = {}, nil
 end
-o.last = os.clock()
-end)
-local sendClock = 0
+
+local function processStable(p, o, pos, now)
+if not o.active then
+o.history = o.history or {}
+o.history[#o.history + 1] = pos
+while #o.history > 4 do table.remove(o.history, 1) end
+if #o.history < 4 then return end
+local first = o.history[1]
+local anchor = first - offsetFor(MARKERS[1])
+for j = 1, 4 do
+local code = (j - 1) * 4096 + MARKERS[j]
+local expected = anchor + offsetFor(code)
+if (o.history[j] - expected).Magnitude > 0.18 then return end
+end
+o.active, o.anchor, o.symbols, o.expectedSeq = true, anchor, {}, 4
+o.started = now
+o.hiddenChar, o.hiddenCache = p.Character, {}
+setCharacterHidden(o.hiddenChar, true, o.hiddenCache)
+return
+end
+
+local q = (pos - o.anchor) / STEP
+local x, y, z = math.round(q.X), math.round(q.Y), math.round(q.Z)
+if x < 0 or x > 31 or y < 0 or y > 31 or z < 0 or z > 31 then resetReceiver(o) return end
+local code = x + y * 32 + z * 1024
+local seq, symbol = code // 4096, code % 4096
+if seq ~= o.expectedSeq % 8 then resetReceiver(o) return end
+o.expectedSeq += 1
+o.symbols[#o.symbols + 1] = symbol
+if #o.symbols >= SYMBOL_COUNT then
+o.words = decodeSymbols(o.symbols)
+o.last, o.complete = now, true
+resetReceiver(o)
+end
+end
+
+local scanClock = 0
 RunService.Heartbeat:Connect(function(dt)
-sendClock += dt
-if sendClock < 0.1 then return end
-sendClock = 0
-local char = player.Character
-local hum = char and char:FindFirstChildOfClass("Humanoid")
-if not char or not hum or hum.Health <= 0 then return end
+scanClock += dt
+if scanClock >= 0.5 then
+scanClock = 0
 collect()
-local packet = table.create(MAX * 8)
-for i = 0, MAX * 8 - 1 do packet[i + 1] = words[i] or 0 end
-remote:FireServer(packet)
+local hash = fingerprint()
+if hash ~= lastSentHash then
+pending, pendingHash = copyWords(), hash
+end
+end
+if pending and not busy then
+local packet, hash = pending, pendingHash
+pending, pendingHash, busy = nil, nil, true
+task.spawn(function()
+local ok = sendPacket(packet)
+if ok then lastSentHash = hash end
+busy = false
 end)
-RunService.PreSimulation:Connect(function()
+end
+
 local now = os.clock()
-local heard = 0
+for p in Players:GetPlayers() do
+if p == player then continue end
+local char = p.Character
+local root = char and char:FindFirstChild("HumanoidRootPart")
+if not root then continue end
+local o = others[p]
+if not o then
+o = {words = {}, parts = {}, history = {}, candidate = nil}
+others[p] = o
+end
+local pos = root.Position
+if not o.candidate or (pos - o.candidate).Magnitude > 0.035 then
+o.candidate, o.candidateAt = pos, now
+elseif now - (o.candidateAt or now) >= HOLD * 0.55 then
+if not o.lastStable or (o.candidate - o.lastStable).Magnitude > 0.12 then
+o.lastStable = o.candidate
+processStable(p, o, o.candidate, now)
+end
+end
+if o.active and now - (o.started or now) > 120 then resetReceiver(o) end
+if o.complete and now - (o.last or 0) > 8 then
+for i = 0, MAX - 1 do drop(o, i) end
+o.complete = false
+end
+end
 for p, o in others do
-local gone = p.Parent ~= Players or now - (o.last or 0) > 3
-for i = 0, MAX - 1 do
-if gone then drop(o, i) else show(o, i, p.Character) end
+if p.Parent ~= Players then
+resetReceiver(o)
+for i = 0, MAX - 1 do drop(o, i) end
+others[p] = nil
+elseif o.complete then
+for i = 0, MAX - 1 do show(o, i, p.Character) end
 end
-if gone then others[p] = nil else heard += 1 end
 end
-status.Text = ("Share: server relay | receiving %d players"):format(heard)
+local heard = 0
+for _, o in others do if o.complete then heard += 1 end end
+status.Text = ("Movement sync: %s | receiving %d"):format(busy and "transmitting" or "idle", heard)
 end)
+
 RunService.RenderStepped:Connect(function()
 for p, o in others do
-if p.Parent == Players then show(o, ME, p.Character) end
+if p.Parent == Players and o.complete then show(o, ME, p.Character) end
 end
 end)
 end
