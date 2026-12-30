@@ -2345,64 +2345,11 @@ end
 put(i, d[1], d[2], d[3], d[4])
 end
 end
-local myAnimator, tracks = nil, {}
-local changedAt, refreshAt, clock = 0, 0, 0
-local function nextSlot(taken)
-for _, k in {1, 2, 3, 5, 7} do
-local s = ME * 8 + k
-if words[ME * 8] ~= 0 and not taken[s] and words[s] ~= sent[s] then return s end
+local remote = game:GetService("ReplicatedStorage"):WaitForChild("PortalMultiplayer", 15)
+if not remote or not remote:IsA("RemoteEvent") then
+warn("PORTAL: multiplayer server script missing; local portal mode only")
+return
 end
-for n = 1, MAX * 8 do
-local s = (changedAt + n) % (MAX * 8)
-if not taken[s] and words[s] ~= sent[s] and (s % 8 == 0 or words[s - s % 8] ~= 0) then
-changedAt = s
-return s
-end
-end
-for _ = 1, MAX * 8 do
-refreshAt = (refreshAt + 1) % (MAX * 8)
-local s = refreshAt
-if not taken[s] and (s % 8 == 0 or words[s - s % 8] ~= 0) then return s end
-end
-return 0
-end
-RunService.Heartbeat:Connect(function(dt)
-clock += dt
-if clock < 1 / 20 then return end
-clock = 0
-local char = player.Character
-local hum = char and char:FindFirstChildOfClass("Humanoid")
-local animator = hum and hum:FindFirstChildOfClass("Animator")
-if not animator or not char:IsDescendantOf(workspace) then return end
-if animator ~= myAnimator then
-local anim = Instance.new("Animation")
-anim.AnimationId = ANIMS[hum.RigType]
-local made = {}
-for n = 1, TRACKS do
-local t = animator:LoadAnimation(anim)
-t.Looped, t.Priority = true, Enum.AnimationPriority.Action
-made[n] = t
-end
-myAnimator, tracks = animator, made
-end
-collect()
-local taken = {}
-for g = 0, TRACKS // 5 - 1 do
-local s = nextSlot(taken)
-taken[s], sent[s] = true, words[s]
-local word, check = s * 65536 + words[s], 0
-for n = 0, 4 do
-local v = check % 64
-if n < 4 then
-v = word // 64 ^ n % 64
-check += v * (2 * n + 1)
-end
-local at = g * 5 + n
-local t, speed = tracks[at + 1], 100 + at * 64 + v
-if t.IsPlaying then t:AdjustSpeed(speed) else t:Play(0, 0.001, speed) end
-end
-end
-end)
 local others = {}
 local status = Instance.new("TextLabel", gui)
 status.Position, status.Size = UDim2.new(0, 8, 1, -28), UDim2.fromOffset(330, 20)
@@ -2425,12 +2372,7 @@ local pos = Vector3.new(w[b + 1] - 32768, w[b + 2] - 32768, w[b + 3] - 32768) / 
 local size = 2 ^ ((w[b + 7] - 32768) / 4000)
 local k = Z.world.s
 if kind == 9 then
-local root = char and char:FindFirstChild("HumanoidRootPart")
-if root then
-Z.theirs[char] = size
-root.CFrame = CFrame.new(Z.world * pos) * CFrame.Angles(0, unang(w[b + 5]), 0)
-root.AssemblyLinearVelocity = Vector3.zero
-end
+if char then Z.theirs[char] = size end
 return
 end
 local moving = kind >= 5
@@ -2466,50 +2408,40 @@ end
 shown.part.Size = SIZES[kind] and SIZES[kind] * (size * k) or Vector3.new(RADIUS * 2 * (kind == 2 and WIDE or 1), RADIUS * 2, 0.05) * (size * k)
 shown.part.CFrame = cf
 end
+remote.OnClientEvent:Connect(function(sender, packet)
+if sender == player or typeof(packet) ~= "table" then return end
+local o = others[sender] or {words = {}, parts = {}}
+others[sender] = o
+for i = 0, MAX * 8 - 1 do
+local v = packet[i + 1]
+if typeof(v) == "number" then o.words[i] = v end
+end
+o.last = os.clock()
+end)
+local sendClock = 0
+RunService.Heartbeat:Connect(function(dt)
+sendClock += dt
+if sendClock < 0.1 then return end
+sendClock = 0
+local char = player.Character
+local hum = char and char:FindFirstChildOfClass("Humanoid")
+if not char or not hum or hum.Health <= 0 then return end
+collect()
+local packet = table.create(MAX * 8)
+for i = 0, MAX * 8 - 1 do packet[i + 1] = words[i] or 0 end
+remote:FireServer(packet)
+end)
 RunService.PreSimulation:Connect(function()
 local now = os.clock()
-local signals = 0
-for _, p in Players:GetPlayers() do
-if p == player then continue end
-local char = p.Character
-local hum = char and char:FindFirstChildOfClass("Humanoid")
-local animator = hum and hum:FindFirstChildOfClass("Animator")
-if not animator then continue end
-local got = {}
-for _, t in animator:GetPlayingAnimationTracks() do
-local id = t.Animation and t.Animation.AnimationId
-local n = math.round(t.Speed) - 100
-if (id == ANIMS[Enum.HumanoidRigType.R15] or id == ANIMS[Enum.HumanoidRigType.R6]) and n >= 0 and n < TRACKS * 64 then
-got[n // 64] = n % 64
-signals += 1
-end
-end
-for g = 0, TRACKS // 5 - 1 do
-local word, check, whole = 0, 0, true
-for n = 0, 3 do
-local v = got[g * 5 + n]
-if not v then whole = false break end
-word += v * 64 ^ n
-check += v * (2 * n + 1)
-end
-local s = word // 65536
-if whole and got[g * 5 + 4] == check % 64 and s < MAX * 8 then
-local o = others[p] or {words = {}, parts = {}}
-others[p] = o
-o.words[s], o.last = word % 65536, now
-end
-end
-end
+local heard = 0
 for p, o in others do
-local gone = p.Parent ~= Players or now - o.last > 3
+local gone = p.Parent ~= Players or now - (o.last or 0) > 3
 for i = 0, MAX - 1 do
 if gone then drop(o, i) else show(o, i, p.Character) end
 end
-if gone then others[p] = nil end
+if gone then others[p] = nil else heard += 1 end
 end
-local heard = 0
-for _ in others do heard += 1 end
-status.Text = ("Share: sending %d tracks | getting %d | players %d"):format(#tracks, signals, heard)
+status.Text = ("Share: server relay | receiving %d players"):format(heard)
 end)
 RunService.RenderStepped:Connect(function()
 for p, o in others do
