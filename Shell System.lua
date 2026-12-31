@@ -504,10 +504,21 @@ local function makeTool(name, color)
                 for i,travel in ipairs(walk) do
                     local alpha=travel/3.20
                     local p=startPosition:Lerp(stagingPosition,alpha)
+                    local gait=math.sin((i/#walk)*math.pi*4)
+                    setPose({
+                        RightHip={r=Vector3.new(-gait*22,0,0)},
+                        LeftHip={r=Vector3.new(gait*22,0,0)},
+                        RightKnee={r=Vector3.new(math.max(0,gait)*26,0,0)},
+                        LeftKnee={r=Vector3.new(math.max(0,-gait)*26,0,0)},
+                        RightShoulder={r=Vector3.new(gait*14,0,0)},
+                        LeftShoulder={r=Vector3.new(-gait*14,0,0)},
+                        Waist={r=Vector3.new(2,0,0)}
+                    })
                     char:PivotTo(CFrame.new(p)*CFrame.lookAt(p,shellCenter+Vector3.new(0,2.4,0)).Rotation)
                     cameraAt(8.8-alpha*1.4,3.4-alpha*0.4,7.8-alpha*1.1,0,2.2,0,59-alpha*3)
                     task.wait(FRAME)
                 end
+                clearPose()
                 char:PivotTo(stagingPivot)
                 root.AssemblyLinearVelocity=Vector3.zero
                 root.AssemblyAngularVelocity=Vector3.zero
@@ -621,6 +632,17 @@ local function makeTool(name, color)
                         occupant:PivotTo(shellTransform*shellStart*shellLocalOccupant)
                     end
                     char:PivotTo(CFrame.new(fallPlayerOrigin.Position+sideDirection*r[2])*fallPlayerOrigin.Rotation)
+                    local recoil=math.clamp(r[1]/70,0,1)
+                    setPose({
+                        RightShoulder={r=Vector3.new(18+recoil*20,0,60)},
+                        LeftShoulder={r=Vector3.new(12+recoil*24,0,-60)},
+                        RightElbow={r=Vector3.new(0,0,35*recoil)},
+                        LeftElbow={r=Vector3.new(0,0,-35*recoil)},
+                        RightHip={r=Vector3.new(-8*recoil,0,0)},
+                        LeftHip={r=Vector3.new(-12*recoil,0,0)},
+                        Waist={r=Vector3.new(-10*recoil,0,0)},
+                        Neck={r=Vector3.new(8*recoil,0,0)}
+                    })
                     local progress=math.clamp(r[1]/90,0,1)
                     local camSide=10.8-progress*3.4
                     local camHeight=4.9-progress*3.0
@@ -693,6 +715,10 @@ local function makeTool(name, color)
                         LeftShoulder={r=Vector3.new(r[2],0,-62)},
                         RightElbow={r=Vector3.new(0,0,r[3])},
                         LeftElbow={r=Vector3.new(0,0,-r[3])},
+                        RightHip={r=Vector3.new(-r[2]*0.25,0,0)},
+                        LeftHip={r=Vector3.new(-r[2]*0.18,0,0)},
+                        RightKnee={r=Vector3.new(r[2]*0.35,0,0)},
+                        LeftKnee={r=Vector3.new(r[2]*0.20,0,0)},
                         Waist={r=Vector3.new(r[4],0,0)},
                         Neck={r=Vector3.new(r[4]*0.65,0,0)}
                     })
@@ -781,6 +807,13 @@ local function makeTool(name, color)
                 for i,step in ipairs(returnRows) do
                     char:PivotTo(CFrame.new(returnOrigin.Position+sideDirection*step)*returnOrigin.Rotation)
                     posePunch(8,-18,8,-8,12,-20)
+                    local gait=math.sin((i/#returnRows)*math.pi*3)
+                    setPose({
+                        RightHip={r=Vector3.new(-gait*16,0,0)},
+                        LeftHip={r=Vector3.new(gait*16,0,0)},
+                        RightKnee={r=Vector3.new(math.max(0,gait)*18,0,0)},
+                        LeftKnee={r=Vector3.new(math.max(0,-gait)*18,0,0)}
+                    })
                     cameraAt(8.8-i*0.12,3.1-i*0.04,6.8-i*0.12,2.0,1.4,0,56)
                     task.wait(FRAME)
                 end
