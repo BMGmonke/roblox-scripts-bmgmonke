@@ -32,6 +32,7 @@ local transferBusy = false
 local wheelGui
 local wheelFrame
 local wheelItems = {}
+local previewWorlds = {}
 
 local function getCharacter()
     return player.Character
@@ -272,15 +273,27 @@ local function makeTool(name, color)
                 -- Kill any open viewport previews before the real shell animation.
                 -- Those previews are intentional model clones inside a ViewportFrame;
                 -- leaving the wheel alive makes them look like a second machine.
-                if wheelGui then
-                    wheelGui:Destroy()
-                    wheelGui = nil
-                    wheelFrame = nil
-                    table.clear(wheelItems)
+                -- Explicitly destroy every viewport's WorldModel and its machine
+                -- preview before starting the in-place wreck animation.
+                for _, previewWorld in ipairs(previewWorlds) do
+                    if previewWorld and previewWorld.Parent then
+                        previewWorld:Destroy()
+                    end
+                end
+                table.clear(previewWorlds)
+                if wheelGui then wheelGui:Destroy() end
+                wheelGui = nil
+                wheelFrame = nil
+                table.clear(wheelItems)
+                -- The real shell is the only model allowed to remain in the world.
+                local shellModel = nearest.model
+                for _, child in ipairs(shellFolder:GetChildren()) do
+                    if child ~= shellModel and child.Name == shellModel.Name .. "_Preview" then
+                        child:Destroy()
+                    end
                 end
 
-                local shellModel = nearest.model
-                -- The machine is animated in-place, never cloned for the cinematic.
+                -- Animate the existing shell instance in place. Do not Clone() it.
                 shellModel.Archivable = false
                 local shellStart = shellModel:GetPivot()
                 local shellCenter = shellStart.Position
@@ -485,7 +498,7 @@ local function makeTool(name, color)
                     deleteCamera.CFrame=CFrame.lookAt(faceBase+offset,faceTarget)
                     deleteCamera.FieldOfView=48
                 end)
-                task.wait(0.2)
+                task.wait(0.28)
 
                 -- WIND-UP AND IMPACT: each arm and torso pose is a separate frame.
                 local impactTarget=shellCenter+Vector3.new(0,3,0)
@@ -511,6 +524,10 @@ local function makeTool(name, color)
                 end)
                 char:PivotTo(char:GetPivot()+sideDirection*0.7)
                 dustBurst(shellCenter+Vector3.new(0,1.2,0),18)
+                -- Brief insert on the dented impact point, then snap back wide.
+                local impactInsert=shellCenter+sideDirection*4.4+Vector3.new(0,2.4,2.2)
+                closeShot(impactInsert,shellCenter+Vector3.new(0,2.8,0),42)
+                task.wait(0.12)
                 task.wait(0.25)
 
                 -- MACHINE FALL: 18 explicit angle/retreat/camera samples.
@@ -539,6 +556,10 @@ local function makeTool(name, color)
                 shellModel:PivotTo(fallenCF)
                 task.wait(0.3)
                 dustBurst(shellCenter+sideDirection*3+Vector3.new(0,0.3,0),24)
+                -- Low ground-level landing insert emphasizes the weight of the fall.
+                local landingCamera=shellCenter+sideDirection*5+Vector3.new(0,1.0,2.2)
+                closeShot(landingCamera,shellCenter+sideDirection*2.5+Vector3.new(0,1.0,0),44)
+                task.wait(0.18)
 
                 -- Flames and smoke start after the shell has landed.
                 local fireSources={shellModel:FindFirstChild("Back"),shellModel:FindFirstChild("LeftRail"),shellModel:FindFirstChild("RightRail"),shellModel:FindFirstChild("Top"),shellModel:FindFirstChild("Glass")}
@@ -560,7 +581,10 @@ local function makeTool(name, color)
                         smoke.Parent=source
                     end
                 end
-                task.wait(0.35)
+                -- Let the fire catch for a beat before cutting to the reaction.
+                local fireCamera=shellCenter+sideDirection*7+Vector3.new(0,2.0,3.0)
+                closeShot(fireCamera,shellCenter+sideDirection*2+Vector3.new(0,1.5,0),46)
+                task.wait(0.5)
 
                 -- FLINCH: 12 hand-authored body/camera/backstep frames.
                 local flinchCameraTarget=root.Position+Vector3.new(0,1.3,0)
@@ -613,6 +637,9 @@ local function makeTool(name, color)
                         blast.Parent=Workspace
                     end
                 end)
+
+                -- A one-beat wide view makes the leap read before the blast cut.
+                task.wait(0.08)
 
                 -- BLACKOUT. Each of these is an explicit transparency frame.
                 local blackoutGui=Instance.new("ScreenGui")
@@ -693,8 +720,10 @@ local function makeTool(name, color)
                         end
                     end
                     local reachTarget=occupantRoot.Position+Vector3.new(0,1,0)
-                    local reachCameraPos=root.Position+sideDirection*2.8+Vector3.new(0,2,4)
-                    closeShot(reachCameraPos,reachTarget,54)
+                    -- Over-shoulder rescue angle, framed to show the player's hand
+                    -- and the parked body emerging from the burning chamber.
+                    local reachCameraPos=root.Position+sideDirection*2.8+Vector3.new(0,2.0,4.0)
+                    closeShot(reachCameraPos,reachTarget,50)
                     local reachShoulder={18,24,30,36,42,48,54,60,62,58,54,50}
                     local reachElbow={-18,-25,-32,-40,-48,-56,-64,-72,-78,-82,-84,-84}
                     playSamples(reachShoulder,function(value,i)
@@ -720,7 +749,8 @@ local function makeTool(name, color)
                         deleteCamera.CFrame=CFrame.lookAt(reachCameraPos,occupantRoot.Position+Vector3.new(0,1,0))
                     end)
                     if armJoint and armJoint.Parent then armJoint.C0=armBase end
-                    task.wait(0.25)
+                    -- Hold the rescued body in frame for a clear emotional beat.
+                    task.wait(0.42)
                     animateDissolve(occupant,occupantRoot.Position)
                     occupant:Destroy()
                 end
@@ -759,6 +789,12 @@ local function makeTool(name, color)
 end
 
 local function clearWheel()
+    -- Destroy preview WorldModels explicitly before the wheel UI goes away.
+    -- This prevents ViewportFrame machine copies surviving a delete cinematic.
+    for _, world in ipairs(previewWorlds) do
+        if world and world.Parent then world:Destroy() end
+    end
+    table.clear(previewWorlds)
     if wheelGui then wheelGui:Destroy() end
     wheelGui, wheelFrame = nil, nil
     table.clear(wheelItems)
@@ -766,6 +802,7 @@ end
 
 local function makePreview(viewport, record)
     local world = Instance.new("WorldModel")
+    table.insert(previewWorlds, world)
     world.Parent = viewport
     local preview = record.model:Clone()
     stripCloneScripts(preview)
