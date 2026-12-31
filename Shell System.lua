@@ -462,253 +462,248 @@ local function makeTool(name, color)
                     for _, item in ipairs(motes) do if item.part.Parent then item.part:Destroy() end end
                 end
 
-                -- REBUILT DELETE CINEMATIC: each track row controls a distinct camera
-                -- composition and character pose. Direct 18fps frame stepping; no tweens.
+                -- DELETE CINEMATIC V2: rebuilt as a continuous, hand-authored 18fps sequence.
+                -- The shell is never cloned; its occupant follows the same rigid transform until pulled free.
                 local sideDirection = shellStart.RightVector
                 local forwardDirection = shellStart.LookVector
                 local startPivot = char:GetPivot()
-                local sideSpot = shellCenter + sideDirection * 7.2
-                local stagingPosition = Vector3.new(sideSpot.X, root.Position.Y, sideSpot.Z)
-                local stagingCF = CFrame.lookAt(stagingPosition, shellCenter + Vector3.new(0,2.6,0))
-                local approachCameraStart = startPivot.Position + Vector3.new(0,3.2,8)
-                local approachTarget = shellCenter + Vector3.new(0,2.4,0)
-                -- The player walks into position instead of appearing beside the pod.
-                for step=1,20 do
-                    local alpha=step/20
-                    local eased=alpha*alpha*(3-2*alpha)
-                    local position=startPivot.Position:Lerp(stagingPosition,eased)
-                    local facing=CFrame.lookAt(position, shellCenter+Vector3.new(0,2.4,0)).Rotation
-                    char:PivotTo(CFrame.new(position)*facing)
-                    local cameraPosition=position+Vector3.new(0,3.0,7.0)
-                    deleteCamera.CFrame=CFrame.lookAt(cameraPosition,approachTarget)
-                    deleteCamera.FieldOfView=58-(alpha*5)
-                    task.wait(FRAME)
+                local startPosition = startPivot.Position
+                local stagingPosition = shellCenter + sideDirection * 7.4
+                stagingPosition = Vector3.new(stagingPosition.X, startPosition.Y, stagingPosition.Z)
+                local stagingRotation = CFrame.lookAt(stagingPosition, shellCenter + Vector3.new(0,2.4,0)).Rotation
+                local stagingPivot = CFrame.new(stagingPosition) * stagingRotation
+                local function cameraAt(side, height, depth, targetSide, targetHeight, targetDepth, fov)
+                    local pos = shellCenter + sideDirection*side + Vector3.new(0,height,0) + forwardDirection*depth
+                    local target = shellCenter + sideDirection*targetSide + Vector3.new(0,targetHeight,0) + forwardDirection*targetDepth
+                    deleteCamera.CFrame = CFrame.lookAt(pos,target)
+                    deleteCamera.FieldOfView = fov
                 end
-                char:PivotTo(stagingCF)
-                root.AssemblyLinearVelocity=Vector3.zero
-                root.AssemblyAngularVelocity=Vector3.zero
-                local strikeForward=stagingCF.LookVector
-                local function frameTrack(track, apply)
-                    for frameIndex, frameData in ipairs(track) do
-                        apply(frameData, frameIndex)
+                local function playRows(rows, callback)
+                    for i,row in ipairs(rows) do
+                        callback(row,i)
                         task.wait(FRAME)
                     end
                 end
-                local function aimCamera(offset, targetOffset, fov)
-                    local position = shellCenter + sideDirection * offset.X
-                        + forwardDirection * offset.Z + Vector3.new(0, offset.Y, 0)
-                    local target = shellCenter + sideDirection * targetOffset.X
-                        + forwardDirection * targetOffset.Z + Vector3.new(0, targetOffset.Y, 0)
-                    deleteCamera.CFrame = CFrame.lookAt(position, target)
-                    deleteCamera.FieldOfView = fov
-                end
-                local function setDeletePose(rs, re, waist, neck, ls, le)
+                local function posePunch(rs,re,waist,neck,ls,le)
                     setPose({
                         RightShoulder={r=Vector3.new(rs,0,0)},
                         RightElbow={r=Vector3.new(0,0,re)},
-                        Waist={r=Vector3.new(0,waist,0)},
-                        Neck={r=Vector3.new(0,neck,0)},
                         LeftShoulder={r=Vector3.new(ls or 0,0,0)},
-                        LeftElbow={r=Vector3.new(0,0,le or 0)}
+                        LeftElbow={r=Vector3.new(0,0,le or 0)},
+                        Waist={r=Vector3.new(waist,0,0)},
+                        Neck={r=Vector3.new(neck,0,0)}
                     })
                 end
 
-                -- SHOT 1 — FACE REVEAL. Camera begins tight, then pulls just
-                -- enough to show the player's expression and the chamber behind.
-                local faceTarget = root.Position + Vector3.new(0,1.45,0)
-                local faceBase = root.Position + root.CFrame.LookVector*3.7 + Vector3.new(0,1.55,0)
-                local faceTrack = {
-                    {0,0,0,0,48},{0,0,0,0,48},{0.04,0,0,0,47},
-                    {0.08,0,0,0,47},{0.12,0,0,0,46},{0.18,0,0,0,46},
-                    {0.24,0,0,0,47},{0.3,0,0,0,48},{0.36,0,0,0,49},
-                    {0.42,0,0,0,50},{0.48,0,0,0,50},{0.52,0,0,0,50},
-                    {0.55,0,0,0,50},{0.58,0,0,0,50}
+                -- 01 / APPROACH: 18 authored positions, ending at a fixed mark beside the pod.
+                local walk = {
+                    0.035,0.11,0.22,0.36,0.52,0.70,0.91,1.13,1.36,
+                    1.60,1.84,2.08,2.31,2.53,2.74,2.94,3.10,3.20
                 }
-                frameTrack(faceTrack,function(f)
-                    local offset = Vector3.new(f[1],f[2],f[3])
-                    deleteCamera.CFrame=CFrame.lookAt(faceBase+offset,faceTarget)
-                    deleteCamera.FieldOfView=f[5]
-                end)
-                task.wait(0.12)
+                for i,travel in ipairs(walk) do
+                    local alpha=i/#walk
+                    local p=startPosition:Lerp(stagingPosition,alpha)
+                    char:PivotTo(CFrame.new(p)*CFrame.lookAt(p,shellCenter+Vector3.new(0,2.4,0)).Rotation)
+                    cameraAt(8.8-alpha*1.4,3.4-alpha*0.4,7.8-alpha*1.1,0,2.2,0,59-alpha*3)
+                    task.wait(FRAME)
+                end
+                char:PivotTo(stagingPivot)
+                root.AssemblyLinearVelocity=Vector3.zero
+                root.AssemblyAngularVelocity=Vector3.zero
+                local strikeForward=stagingPivot.LookVector
 
-                -- SHOT 2 — THE SMASH. A low three-quarter angle follows the
-                -- wind-up, the forward strike, and the recoil from the impact.
-                local impactTarget=shellCenter+Vector3.new(0,2.7,0)
-                local punchTrack={
-                    {-52,-88,-16,10,22,-28, 7.8,3.4,6.8, 0,2.8,0,52},
-                    {-52,-88,-16,10,22,-28, 7.8,3.4,6.8, 0,2.8,0,52},
-                    {-46,-82,-14,9,20,-26, 7.6,3.3,6.7, 0,2.8,0,52},
-                    {-36,-70,-11,7,17,-23, 7.4,3.2,6.5, 0,2.8,0,51},
-                    {-22,-56,-7,5,13,-19, 7.1,3.0,6.2, 0,2.8,0,50},
-                    {-4,-38,-2,2,8,-14, 6.8,2.9,5.9, 0,2.8,0,49},
-                    {18,-22,4,0,2,-10, 6.5,2.8,5.6, 0,2.8,0,48},
-                    {44,-12,11,-3,-5,-7, 6.1,2.7,5.2, 0,2.8,0,47},
-                    {70,-6,17,-5,-10,-5, 5.6,2.6,4.8, 0,2.8,0,46},
-                    {92,-2,22,-7,-15,-3, 4.9,2.5,4.3, 0,2.8,0,44},
-                    {98,-1,24,-8,-17,-2, 4.3,2.4,3.9, 0,2.8,0,43},
-                    {78,-8,19,-5,-13,-7, 4.8,2.6,4.2, 0,2.8,0,45},
-                    {48,-20,12,-2,-8,-12, 5.6,2.9,4.8, 0,2.8,0,48},
-                    {24,-34,6,1,-2,-17, 6.4,3.2,5.5, 0,2.8,0,51}
+                -- 02 / FACE REVEAL: a short, deliberate push toward the face, then hold.
+                local faceStart = root.Position + strikeForward*4.2 + Vector3.new(0,1.7,0)
+                local faceEnd = root.Position + strikeForward*3.25 + Vector3.new(0,1.55,0)
+                local faceRows = {
+                    {0.00,49},{0.06,48},{0.14,47},{0.24,46},{0.36,46},{0.49,47},
+                    {0.62,48},{0.74,49},{0.84,50},{0.91,50},{0.96,50},{1.00,50}
                 }
-                local punchBody={0,0,0.02,0.05,0.1,0.18,0.3,0.44,0.58,0.72,0.82,0.66,0.38,0.12}
-                local punchStartPivot=char:GetPivot()
-                frameTrack(punchTrack,function(p,i)
-                    setDeletePose(p[1],p[2],p[3],p[4],p[5],p[6])
-                    -- Every punch pose is measured from one fixed origin; offsets must not accumulate.
-                    char:PivotTo(CFrame.new(punchStartPivot.Position+strikeForward*punchBody[i])*punchStartPivot.Rotation)
-                    local cameraShake = (i>=9 and i<=11) and Vector3.new((i%2==0) and 0.12 or -0.12,0.06,0) or Vector3.zero
-                    aimCamera(Vector3.new(p[7],p[8],p[9])+cameraShake,Vector3.new(p[10],p[11],p[12]),p[13])
+                playRows(faceRows,function(r)
+                    local p=faceStart:Lerp(faceEnd,r[1])
+                    deleteCamera.CFrame=CFrame.lookAt(p,root.Position+Vector3.new(0,1.5,0))
+                    deleteCamera.FieldOfView=r[2]
                 end)
-                dustBurst(shellCenter+Vector3.new(0,1.2,0),22)
-                task.wait(0.12)
+                task.wait(0.10)
 
-                -- SHOT 3 — MACHINE TOPPLES. The camera starts wide enough to
-                -- read the whole pod, drops to floor level as it tips, then
-                -- pulls out as it lands on its side.
+                -- 03 / WIND-UP AND SMASH: weight shifts back, arm chambers, then the whole body drives forward.
+                local punchRows = {
+                    {-58,-92,-20,12,26,-34,0.00,8.0,3.7,7.0,52},
+                    {-58,-92,-20,12,26,-34,0.00,8.0,3.7,7.0,52},
+                    {-54,-88,-18,11,24,-32,0.01,7.8,3.6,6.8,52},
+                    {-48,-82,-16,10,22,-29,0.03,7.6,3.5,6.6,51},
+                    {-39,-72,-12,8,18,-25,0.07,7.3,3.3,6.3,50},
+                    {-27,-59,-8,6,14,-21,0.14,7.0,3.1,6.0,49},
+                    {-12,-43,-3,3,9,-16,0.25,6.6,2.9,5.7,48},
+                    {8,-27,3,0,3,-11,0.40,6.1,2.7,5.3,47},
+                    {34,-15,9,-3,-3,-8,0.58,5.6,2.5,4.9,46},
+                    {64,-7,16,-6,-9,-5,0.76,5.0,2.3,4.5,44},
+                    {94,-1,22,-9,-15,-2,0.90,4.4,2.2,4.0,43},
+                    {105,3,26,-11,-18,1,0.94,4.1,2.1,3.8,42},
+                    {82,-8,19,-7,-13,-7,0.72,4.6,2.4,4.2,44},
+                    {51,-24,11,-3,-7,-13,0.42,5.3,2.7,4.8,47},
+                    {24,-39,5,1,-1,-19,0.16,6.1,3.0,5.5,50},
+                    {10,-48,2,3,2,-22,0.04,6.7,3.2,6.0,52}
+                }
+                local punchOrigin=char:GetPivot()
+                playRows(punchRows,function(r,i)
+                    posePunch(r[1],r[2],r[3],r[4],r[5],r[6])
+                    char:PivotTo(CFrame.new(punchOrigin.Position+strikeForward*r[7])*punchOrigin.Rotation)
+                    local shake=(i>=10 and i<=12) and ((i%2==0) and 0.14 or -0.14) or 0
+                    cameraAt(r[8],r[9],r[10],0,2.7,0,r[11])
+                    if shake~=0 then
+                        deleteCamera.CFrame=deleteCamera.CFrame*CFrame.new(shake,0,0)
+                    end
+                end)
+                dustBurst(shellCenter+Vector3.new(0,1.1,0),18)
+                task.wait(0.08)
+
+                -- 04 / TOPPLE: accelerate from the hit, pass the balance point, then settle onto the broad side.
+                -- The pivot is the outer bottom edge of the base; the base itself therefore lands on the floor.
                 local tipPivot=shellStart*CFrame.new(3,-0.25,0)
-                local fallenCF=tipPivot*CFrame.Angles(0,0,-math.rad(90))*tipPivot:Inverse()*shellStart
-                local fallTrack={
-                    {3,0.04, 10.5,4.8,8.2, 0,2.4,0,58},
-                    {6,0.08, 10.5,4.8,8.2, 0,2.4,0,58},
-                    {10,0.14, 10.2,4.6,8.0, 0,2.4,0,58},
-                    {15,0.21, 9.9,4.4,7.8, 0,2.4,0,57},
-                    {21,0.29, 9.6,4.2,7.6, 0,2.4,0,57},
-                    {28,0.39, 9.3,3.9,7.4, 0,2.4,0,56},
-                    {35,0.5, 9.0,3.6,7.2, 0,2.4,0,55},
-                    {42,0.62, 8.6,3.3,6.9, 0,2.4,0,54},
-                    {49,0.75, 6.4,1.35,4.1, 0,2.2,0,48},
-                    {56,0.88, 6.1,1.2,3.9, 0,2.2,0,46},
-                    {63,1.02, 6.0,1.15,3.8, 0,2.2,0,45},
-                    {70,1.16, 6.4,1.35,4.1, 0,2.2,0,47},
-                    {76,1.29, 9.5,3.8,7.4, 0,2.3,0,54},
-                    {81,1.4, 9.8,4.0,7.6, 0,2.3,0,56},
-                    {85,1.48, 10.0,4.1,7.8, 0,2.3,0,57},
-                    {88,1.53, 10.2,4.2,8.0, 0,2.3,0,58},
-                    {90,1.56, 10.3,4.2,8.1, 0,2.3,0,58},
-                    {90,1.56, 10.3,4.2,8.1, 0,2.3,0,58},
-                    {90,1.56, 10.3,4.2,8.1, 0,2.3,0,58},
-                    {90,1.56, 10.3,4.2,8.1, 0,2.3,0,58}
+                local shellLocalOccupant=nil
+                if occupant and occupant.Parent then
+                    shellLocalOccupant=shellStart:ToObjectSpace(occupant:GetPivot())
+                end
+                local fallRows = {
+                    {0,0.00,0.00},{1,0.00,0.00},{3,0.01,0.02},{6,0.03,0.05},
+                    {10,0.07,0.10},{15,0.13,0.16},{22,0.22,0.23},{30,0.34,0.31},
+                    {39,0.48,0.39},{49,0.64,0.48},{59,0.81,0.57},{68,0.98,0.65},
+                    {76,1.12,0.72},{82,1.23,0.77},{87,1.30,0.80},{89,1.34,0.82},
+                    {90,1.36,0.84},{90,1.36,0.84},{90,1.36,0.84},{90,1.36,0.84},
+                    {90,1.36,0.84},{90,1.36,0.84}
                 }
-                local fallPlayerStartPivot=char:GetPivot()
-                frameTrack(fallTrack,function(f,i)
-                    local transform=tipPivot*CFrame.Angles(0,0,-math.rad(f[1]))*tipPivot:Inverse()
-                    shellModel:PivotTo(transform*shellStart)
-                    -- The stumble track is an absolute offset from its start, not a per-frame delta.
-                    char:PivotTo(CFrame.new(fallPlayerStartPivot.Position+sideDirection*f[2])*fallPlayerStartPivot.Rotation)
-                    -- Camera arcs around the falling pod instead of staying on a rail.
-                    local orbit = math.sin(i/20*math.pi)*0.85
-                    local cameraOffset=Vector3.new(f[3]+orbit,f[4],f[5]-orbit*0.45)
-                    aimCamera(cameraOffset,Vector3.new(f[6],f[7],f[8]),f[9])
+                local fallPlayerOrigin=char:GetPivot()
+                playRows(fallRows,function(r,i)
+                    local shellTransform=tipPivot*CFrame.Angles(0,0,-math.rad(r[1]))*tipPivot:Inverse()
+                    shellModel:PivotTo(shellTransform*shellStart)
+                    if shellLocalOccupant and occupant and occupant.Parent then
+                        occupant:PivotTo(shellTransform*shellStart*shellLocalOccupant)
+                    end
+                    char:PivotTo(CFrame.new(fallPlayerOrigin.Position+sideDirection*r[2])*fallPlayerOrigin.Rotation)
+                    local camSide=10.8-r[1]/90*3.4
+                    local camHeight=4.9-r[1]/90*3.0
+                    local camDepth=8.0-r[1]/90*3.0
+                    cameraAt(camSide,camHeight,camDepth,0,2.0,0,58-r[1]/90*10)
                 end)
+                local fallenCF=tipPivot*CFrame.Angles(0,0,-math.rad(90))*tipPivot:Inverse()*shellStart
                 shellModel:PivotTo(fallenCF)
-                dustBurst(shellCenter+sideDirection*3+Vector3.new(0,0.3,0),28)
-                task.wait(0.16)
+                if shellLocalOccupant and occupant and occupant.Parent then
+                    occupant:PivotTo(fallenCF*shellLocalOccupant)
+                end
+                dustBurst(shellCenter+sideDirection*2.8+Vector3.new(0,0.25,0),24)
+                task.wait(0.12)
 
-                -- SHOT 4 — FIRE CATCHES. Flame and smoke are added only after
-                -- the machine has settled; a slow low-angle insert establishes it.
-                local fireSources={shellModel:FindFirstChild("Back"),shellModel:FindFirstChild("LeftRail"),shellModel:FindFirstChild("RightRail"),shellModel:FindFirstChild("Top"),shellModel:FindFirstChild("Glass")}
-                for _,source in ipairs(fireSources) do
-                    if source and source:IsA("BasePart") then
+                -- 05 / FIRE AND SMOKE: only starts once the machine has fully landed.
+                local fireSources={
+                    shellModel:FindFirstChild("Back"),shellModel:FindFirstChild("LeftRail"),
+                    shellModel:FindFirstChild("RightRail"),shellModel:FindFirstChild("Top"),
+                    shellModel:FindFirstChild("Glass")
+                }
+                for _,part in ipairs(fireSources) do
+                    if part and part:IsA("BasePart") then
                         local fire=Instance.new("Fire")
                         fire.Name="SXB_WreckFire"
-                        fire.Color=Color3.fromRGB(255,145,55)
-                        fire.SecondaryColor=Color3.fromRGB(255,220,115)
-                        fire.Heat=7
-                        fire.Size=4
-                        fire.Parent=source
+                        fire.Color=Color3.fromRGB(255,135,45)
+                        fire.SecondaryColor=Color3.fromRGB(255,220,125)
+                        fire.Heat=6
+                        fire.Size=3.5
+                        fire.Parent=part
                         local smoke=Instance.new("Smoke")
                         smoke.Name="SXB_WreckSmoke"
-                        smoke.Color=Color3.fromRGB(75,78,85)
-                        smoke.Opacity=0.32
-                        smoke.RiseVelocity=5
-                        smoke.Size=5
-                        smoke.Parent=source
+                        smoke.Color=Color3.fromRGB(65,68,75)
+                        smoke.Opacity=0.28
+                        smoke.RiseVelocity=4
+                        smoke.Size=4.5
+                        smoke.Parent=part
                     end
                 end
-                local fireTrack={
-                    {5.8,1.4,3.8, 0,1.6,0,44},{5.8,1.4,3.8, 0,1.6,0,44},
-                    {5.9,1.45,3.9, 0,1.6,0,44},{6.0,1.5,4.0, 0,1.6,0,45},
-                    {6.1,1.55,4.1, 0,1.6,0,46},{6.2,1.6,4.2, 0,1.6,0,47},
-                    {6.3,1.7,4.3, 0,1.6,0,48},{6.4,1.8,4.4, 0,1.6,0,49},
-                    {6.5,1.9,4.5, 0,1.6,0,50},{6.6,2.0,4.6, 0,1.6,0,51}
+                local fireRows={
+                    {7.8,2.2,6.4,0,1.6,0,54},{7.6,2.0,6.2,0,1.6,0,53},
+                    {7.4,1.8,6.0,0,1.5,0,52},{7.2,1.6,5.8,0,1.5,0,51},
+                    {7.0,1.5,5.6,0,1.5,0,50},{6.8,1.4,5.4,0,1.5,0,49},
+                    {6.7,1.35,5.3,0,1.5,0,49},{6.6,1.3,5.2,0,1.5,0,49}
                 }
-                frameTrack(fireTrack,function(f)
-                    aimCamera(Vector3.new(f[1],f[2],f[3]),Vector3.new(f[4],f[5],f[6]),f[7])
+                playRows(fireRows,function(r)
+                    cameraAt(r[1],r[2],r[3],r[4],r[5],r[6],r[7])
                 end)
 
-                -- SHOT 5 — THE FLINCH. The player recoils, throws both arms
-                -- up, stumbles back, then catches balance while glancing at fire.
-                local flinchTrack={
-                    {0.06,14,20,-18, 6.8,2.8,5.6, 0,1.8,0,52},
-                    {0.14,25,34,-30, 6.7,2.9,5.5, 0,1.8,0,52},
-                    {0.24,36,48,-42, 6.5,3.0,5.3, 0,1.8,0,51},
-                    {0.34,42,54,-48, 6.2,3.0,5.1, 0,1.8,0,50},
-                    {0.44,38,49,-44, 6.0,2.9,4.9, 0,1.8,0,50},
-                    {0.54,30,40,-36, 5.8,2.8,4.7, 0,1.8,0,51},
-                    {0.64,20,29,-26, 5.7,2.7,4.6, 0,1.8,0,52},
-                    {0.72,10,17,-15, 5.7,2.7,4.6, 0,1.8,0,53},
-                    {0.78,2,7,-6, 5.8,2.8,4.7, 0,1.8,0,54},
-                    {0.8,-4,1,0, 5.9,2.9,4.8, 0,1.8,0,54},
-                    {0.8,-4,1,0, 6.0,3.0,4.9, 0,1.8,0,54},
-                    {0.8,-4,1,0, 6.1,3.1,5.0, 0,1.8,0,54}
+                -- 06 / FLINCH: first a sharp involuntary recoil, then arms lower as balance returns.
+                local flinchRows={
+                    {0.12,20,28,-20,7.0,3.0,6.0,52},
+                    {0.28,34,44,-34,6.8,3.1,5.8,51},
+                    {0.48,45,58,-48,6.5,3.2,5.5,50},
+                    {0.68,42,55,-45,6.2,3.1,5.2,49},
+                    {0.86,34,44,-36,6.0,3.0,5.0,49},
+                    {1.02,25,32,-27,5.9,2.9,4.9,50},
+                    {1.16,17,22,-18,5.9,2.8,4.8,51},
+                    {1.26,10,13,-10,6.0,2.8,4.8,52},
+                    {1.32,4,5,-4,6.1,2.8,4.9,53},
+                    {1.34,0,0,0,6.2,2.9,5.0,54},
+                    {1.34,0,0,0,6.2,2.9,5.0,54},
+                    {1.34,0,0,0,6.2,2.9,5.0,54}
                 }
-                local flinchStartPivot=char:GetPivot()
-                frameTrack(flinchTrack,function(p)
-                    -- Keep the recoil centered on its start so each frame doesn't add another full offset.
-                    char:PivotTo(CFrame.new(flinchStartPivot.Position+sideDirection*p[1])*flinchStartPivot.Rotation)
+                local flinchOrigin=char:GetPivot()
+                playRows(flinchRows,function(r)
+                    char:PivotTo(CFrame.new(flinchOrigin.Position+sideDirection*r[1])*flinchOrigin.Rotation)
                     setPose({
-                        RightShoulder={r=Vector3.new(p[2],0,64)},
-                        LeftShoulder={r=Vector3.new(p[2],0,-64)},
-                        RightElbow={r=Vector3.new(0,0,p[3])},
-                        LeftElbow={r=Vector3.new(0,0,-p[3])},
-                        Waist={r=Vector3.new(p[4],0,0)},
-                        Neck={r=Vector3.new(p[4]*0.7,0,0)}
+                        RightShoulder={r=Vector3.new(r[2],0,62)},
+                        LeftShoulder={r=Vector3.new(r[2],0,-62)},
+                        RightElbow={r=Vector3.new(0,0,r[3])},
+                        LeftElbow={r=Vector3.new(0,0,-r[3])},
+                        Waist={r=Vector3.new(r[4],0,0)},
+                        Neck={r=Vector3.new(r[4]*0.65,0,0)}
                     })
-                    aimCamera(Vector3.new(p[5],p[6],p[7]),Vector3.new(p[8],p[9],p[10]),p[11])
+                    cameraAt(r[5],r[6],r[7],0,1.8,0,r[8])
                 end)
-                task.wait(0.12)
+                task.wait(0.10)
 
-                -- SHOT 6 — LEAP AND BLAST. A low tracking shot follows the
-                -- crouch and jump; at frame 9 (half a second) the wreck erupts,
-                -- then the camera snaps wide to hold the blast in the composition.
-                local leapStart=char:GetPivot()
-                local leapRotation=leapStart.Rotation
-                local leapTrack={
-                    {0.12,0.08,4.6,2.8,5.8,0,2.0,0,58},
-                    {0.26,0.2,4.6,2.8,5.8,0,2.0,0,58},
-                    {0.48,0.42,4.7,2.9,5.9,0,2.0,0,57},
-                    {0.76,0.72,4.7,3.0,6.0,0,2.0,0,56},
-                    {1.08,1.04,4.8,3.0,6.1,0,2.0,0,55},
-                    {1.44,1.38,4.9,3.1,6.2,0,2.0,0,54},
-                    {1.82,1.7,5.0,3.2,6.3,0,2.0,0,54},
-                    {2.2,1.96,5.1,3.3,6.4,0,2.0,0,54},
-                    {2.58,2.12,5.2,3.4,6.5,0,2.0,0,54},
-                    {2.96,2.14,8.8,4.8,10.5,0,2.0,0,62},
-                    {3.34,2.04,8.9,4.9,10.6,0,2.0,0,62},
-                    {3.7,1.84,9.0,5.0,10.7,0,2.0,0,62},
-                    {4.02,1.56,9.1,5.0,10.8,0,2.0,0,62},
-                    {4.3,1.22,9.2,5.1,10.9,0,2.0,0,62},
-                    {4.54,0.86,9.3,5.2,11.0,0,2.0,0,62},
-                    {4.74,0.52,9.4,5.3,11.1,0,2.0,0,62},
-                    {4.9,0.24,9.5,5.4,11.2,0,2.0,0,62},
-                    {5.02,0.06,9.6,5.5,11.3,0,2.0,0,62}
+                -- 07 / LEAP: crouch, launch away from the burning wreck, and clear the blast.
+                local leapOrigin=char:GetPivot()
+                local leapRows={
+                    {1.36,0.00, -8,22, 5.9,2.7,5.0,55},
+                    {1.38,0.05,-16,28, 5.8,2.6,4.9,55},
+                    {1.42,0.16,-28,35, 5.7,2.6,4.8,54},
+                    {1.50,0.38,-42,42, 5.6,2.7,4.8,53},
+                    {1.62,0.72,-54,48, 5.6,2.8,4.9,52},
+                    {1.78,1.12,-62,52, 5.7,2.9,5.0,51},
+                    {1.96,1.58,-66,54, 5.9,3.0,5.2,50},
+                    {2.16,1.98,-60,48, 6.2,3.2,5.5,50},
+                    {2.38,2.28,-48,38, 6.5,3.4,5.8,51},
+                    {2.62,2.42,-30,25, 7.0,3.7,6.2,54},
+                    {2.86,2.38,-14,12, 7.5,4.0,6.7,58},
+                    {3.10,2.18,-4,4, 8.0,4.3,7.2,60},
+                    {3.32,1.84,0,0, 8.3,4.5,7.5,60},
+                    {3.50,1.42,0,0, 8.5,4.6,7.7,60},
+                    {3.64,0.98,0,0, 8.6,4.7,7.8,60},
+                    {3.74,0.54,0,0, 8.7,4.8,7.9,60},
+                    {3.80,0.18,0,0, 8.8,4.8,8.0,60},
+                    {3.82,0.00,0,0, 8.8,4.8,8.0,60}
                 }
-                frameTrack(leapTrack,function(p,i)
-                    char:PivotTo(CFrame.new(leapStart.Position+sideDirection*p[1]+Vector3.new(0,p[2],0))*leapRotation)
-                    local orbit = i<=9 and (i*0.12) or (1.08-(i-9)*0.035)
-                    aimCamera(Vector3.new(p[3]+orbit,p[4]+(i<=9 and 0.15 or 0),p[5]-orbit*0.35),Vector3.new(p[6],p[7],p[8]),p[9])
+                playRows(leapRows,function(r,i)
+                    char:PivotTo(CFrame.new(leapOrigin.Position+sideDirection*r[1]+Vector3.new(0,r[2],0))*leapOrigin.Rotation)
+                    setPose({
+                        RightShoulder={r=Vector3.new(r[3],0,55)},
+                        LeftShoulder={r=Vector3.new(r[3],0,-55)},
+                        RightHip={r=Vector3.new(-r[4],0,0)},
+                        LeftHip={r=Vector3.new(-r[4],0,0)},
+                        RightKnee={r=Vector3.new(r[4]*0.65,0,0)},
+                        LeftKnee={r=Vector3.new(r[4]*0.65,0,0)},
+                        Waist={r=Vector3.new(-r[4]*0.25,0,0)}
+                    })
+                    cameraAt(r[5],r[6],r[7],0,2.0,0,r[8])
                     if i==9 then
                         local blast=Instance.new("Explosion")
-                        blast.Position=shellCenter+sideDirection*3+Vector3.new(0,2,0)
-                        blast.BlastRadius=9
+                        blast.Position=shellCenter+sideDirection*2.8+Vector3.new(0,1.8,0)
+                        blast.BlastRadius=8
                         blast.BlastPressure=0
                         blast.DestroyJointRadiusPercent=0
                         blast.Parent=Workspace
-                        dustBurst(blast.Position,32)
+                        dustBurst(blast.Position,28)
                     end
                 end)
 
-                -- SHOT 7 — HARD CUT TO BLACK, hold, then reveal the wreck.
+                -- 08 / BLACKOUT AND REVEAL: hold complete black, then reveal the wreck before the rescue.
                 local blackoutGui=Instance.new("ScreenGui")
                 blackoutGui.Name="SXB_DeleteBlackout"
                 blackoutGui.IgnoreGuiInset=true
@@ -722,68 +717,49 @@ local function makeTool(name, color)
                 blackout.BackgroundTransparency=1
                 blackout.BorderSizePixel=0
                 blackout.Parent=blackoutGui
-                frameTrack({0.72,0.38,0.08,0,0,0,0,0,0,0,0,0},function(value)
-                    blackout.BackgroundTransparency=value
+                playRows({0.82,0.64,0.45,0.27,0.10,0,0,0},function(v)
+                    blackout.BackgroundTransparency=v
                 end)
-                task.wait(0.32)
-                local wreckCameraPos=shellCenter+sideDirection*9+Vector3.new(0,4,7)
-                local wreckTarget=shellCenter+sideDirection*3+Vector3.new(0,1,0)
-                closeShot(wreckCameraPos,wreckTarget,58)
-                char:PivotTo(char:GetPivot()+sideDirection*0.35)
-                frameTrack({0.08,0.2,0.36,0.54,0.72,0.88,1},function(value)
-                    blackout.BackgroundTransparency=value
+                task.wait(0.42)
+                cameraAt(9.0,3.8,7.0,2.5,1.0,0,57)
+                playRows({0,0.08,0.20,0.36,0.54,0.72,0.88,1},function(v)
+                    blackout.BackgroundTransparency=v
                 end)
                 blackoutGui:Destroy()
 
-                -- SHOT 8 — RETURN THROUGH THE SMOKE. Wide follow shot moves
-                -- behind the player, then settles into an over-shoulder rescue.
-                local approachStart=char:GetPivot()
-                local approachTrack={
-                    {-0.16,9.8,3.4,6.8,0,1.3,0,56},
-                    {-0.34,9.6,3.3,6.6,0,1.3,0,56},
-                    {-0.55,9.3,3.2,6.4,0,1.3,0,55},
-                    {-0.78,9.0,3.0,6.2,0,1.3,0,54},
-                    {-1.02,8.7,2.8,6.0,0,1.3,0,53},
-                    {-1.25,8.4,2.6,5.8,0,1.3,0,52},
-                    {-1.46,8.1,2.5,5.6,0,1.3,0,52},
-                    {-1.64,7.8,2.4,5.4,0,1.3,0,52},
-                    {-1.78,7.5,2.3,5.2,0,1.3,0,52},
-                    {-1.88,7.2,2.2,5.0,0,1.3,0,52},
-                    {-1.94,7.0,2.1,4.8,0,1.3,0,52},
-                    {-1.96,6.8,2.0,4.6,0,1.3,0,52}
-                }
-                frameTrack(approachTrack,function(p)
-                    char:PivotTo(approachStart+sideDirection*p[1])
-                    aimCamera(Vector3.new(p[2],p[3],p[4]),Vector3.new(p[5],p[6],p[7]),p[8])
-                end)
-                task.wait(0.12)
+                -- 09 / RETURN: a cautious walk back toward the wreck, eyes and torso kept on the occupant.
+                local returnOrigin=char:GetPivot()
+                local returnRows={-0.10,-0.24,-0.42,-0.63,-0.86,-1.10,-1.34,-1.57,-1.78,-1.96,-2.10,-2.20}
+                for i,step in ipairs(returnRows) do
+                    char:PivotTo(CFrame.new(returnOrigin.Position+sideDirection*step)*returnOrigin.Rotation)
+                    posePunch(8,-18,8,-8,12,-20)
+                    cameraAt(8.8-i*0.12,3.1-i*0.04,6.8-i*0.12,2.0,1.4,0,56)
+                    task.wait(FRAME)
+                end
 
-                -- The player drops into a low crouch before reaching into the pod.
-                local crouchTrack={
-                    {28,-48,-65,22, -7,6.8,2.0,4.6},
-                    {34,-54,-70,25, -8,6.7,1.9,4.5},
-                    {40,-60,-74,28, -9,6.6,1.8,4.4},
-                    {46,-64,-78,30, -10,6.5,1.8,4.3},
-                    {50,-68,-82,32, -10,6.4,1.8,4.2},
-                    {50,-68,-82,32, -10,6.4,1.8,4.2}
+                -- 10 / KNEEL AND REACH: lower the body before extending toward the parked clone.
+                local crouchRows={
+                    {18,-20, -38,20},{26,-30,-48,24},{34,-42,-58,29},
+                    {42,-54,-68,34},{48,-62,-76,38},{50,-66,-80,40},
+                    {50,-66,-80,40},{48,-64,-78,38}
                 }
-                frameTrack(crouchTrack,function(p)
+                playRows(crouchRows,function(r)
                     setPose({
-                        RightShoulder={r=Vector3.new(p[1],0,p[2])},
+                        RightShoulder={r=Vector3.new(r[1],0,-68)},
                         LeftShoulder={r=Vector3.new(22,0,42)},
-                        RightElbow={r=Vector3.new(0,0,p[3])},
-                        LeftElbow={r=Vector3.new(0,0,55)},
-                        RightHip={r=Vector3.new(-52,0,0)},
-                        LeftHip={r=Vector3.new(-52,0,0)},
-                        RightKnee={r=Vector3.new(78,0,0)},
-                        LeftKnee={r=Vector3.new(78,0,0)},
-                        Waist={r=Vector3.new(p[4],0,0)},
-                        Neck={r=Vector3.new(-8,0,0)}
+                        RightElbow={r=Vector3.new(0,0,r[2])},
+                        LeftElbow={r=Vector3.new(0,0,52)},
+                        RightHip={r=Vector3.new(-48,0,0)},
+                        LeftHip={r=Vector3.new(-48,0,0)},
+                        RightKnee={r=Vector3.new(72,0,0)},
+                        LeftKnee={r=Vector3.new(72,0,0)},
+                        Waist={r=Vector3.new(r[4],0,0)},
+                        Neck={r=Vector3.new(-12,0,0)}
                     })
-                    aimCamera(Vector3.new(p[6],p[7],p[8]),Vector3.new(0,1.4,0),54)
+                    cameraAt(5.8,2.4,4.6,2.0,1.2,0,52)
                 end)
 
-                -- SHOT 9 — PULL THE PARKED BODY OUT THROUGH THE FIRE.
+                -- 11 / PULL THE CLONE FREE: the parked body slides out through the smoke, then dissolves.
                 if occupant and occupant.Parent and occupantRoot then
                     for _,part in ipairs(occupant:GetDescendants()) do
                         if part:IsA("BasePart") then
@@ -800,56 +776,34 @@ local function makeTool(name, color)
                             break
                         end
                     end
-                    local reachTarget=occupantRoot.Position+Vector3.new(0,1,0)
-                    local reachTrack={
-                        {16,-16, 6.1,2.4,4.2},
-                        {22,-24, 5.9,2.3,4.0},
-                        {28,-32, 5.7,2.2,3.8},
-                        {34,-40, 5.5,2.1,3.6},
-                        {40,-48, 5.3,2.0,3.4},
-                        {46,-56, 5.1,1.9,3.2},
-                        {52,-64, 4.9,1.8,3.0},
-                        {58,-72, 4.7,1.7,2.8},
-                        {62,-78, 4.5,1.6,2.6},
-                        {60,-82, 4.4,1.6,2.5},
-                        {56,-84, 4.3,1.6,2.4},
-                        {52,-84, 4.2,1.6,2.3}
-                    }
-                    frameTrack(reachTrack,function(p)
-                        setPose({
-                            RightShoulder={r=Vector3.new(p[1],0,-78)},
-                            RightElbow={r=Vector3.new(0,0,p[2])},
-                            LeftShoulder={r=Vector3.new(18,0,32)},
-                            LeftElbow={r=Vector3.new(0,0,35)}
-                        })
-                        local camPos=root.Position+sideDirection*p[3]+Vector3.new(0,p[4],p[5])
-                        deleteCamera.CFrame=CFrame.lookAt(camPos,reachTarget)
-                        deleteCamera.FieldOfView=50
-                    end)
-
                     local pullStart=occupant:GetPivot()
                     local pullRotation=pullStart.Rotation
-                    local pullTrack={
-                        {0.16,0.00,-28},{0.34,0.00,-32},{0.56,0.01,-36},
-                        {0.82,0.02,-40},{1.12,0.03,-44},{1.44,0.04,-48},
-                        {1.78,0.05,-52},{2.12,0.07,-56},{2.46,0.09,-60},
-                        {2.78,0.11,-64},{3.08,0.13,-68},{3.36,0.15,-72},
-                        {3.62,0.17,-76},{3.84,0.19,-80},{4.02,0.21,-84},
-                        {4.16,0.22,-86},{4.28,0.22,-88},{4.38,0.22,-90}
+                    local pullRows={
+                        {0.10,0.00,-18},{0.22,0.00,-24},{0.38,0.01,-30},
+                        {0.58,0.02,-36},{0.82,0.03,-42},{1.08,0.04,-48},
+                        {1.36,0.06,-54},{1.66,0.08,-60},{1.96,0.10,-66},
+                        {2.24,0.12,-72},{2.50,0.14,-78},{2.72,0.16,-82},
+                        {2.90,0.18,-86},{3.04,0.20,-90},{3.14,0.22,-92},
+                        {3.20,0.23,-94}
                     }
-                    frameTrack(pullTrack,function(p)
-                        occupant:PivotTo(CFrame.new(pullStart.Position+sideDirection*p[1]+Vector3.new(0,p[2],0))*pullRotation)
+                    playRows(pullRows,function(r)
+                        occupant:PivotTo(CFrame.new(pullStart.Position+sideDirection*r[1]+Vector3.new(0,r[2],0))*pullRotation)
                         if armJoint and armJoint.Parent then
-                            armJoint.C0=armBase*CFrame.Angles(math.rad(p[3]),0,math.rad(-34))
+                            armJoint.C0=armBase*CFrame.Angles(math.rad(r[3]),0,math.rad(-30))
                         end
-                        deleteCamera.CFrame=CFrame.lookAt(root.Position+sideDirection*4.4+Vector3.new(0,2.1,3.2),occupantRoot.Position+Vector3.new(0,1,0))
-                        deleteCamera.FieldOfView=48
+                        deleteCamera.CFrame=CFrame.lookAt(
+                            root.Position+sideDirection*4.8+Vector3.new(0,2.2,3.5),
+                            occupant:GetPivot().Position+Vector3.new(0,1.0,0)
+                        )
+                        deleteCamera.FieldOfView=49
                     end)
                     if armJoint and armJoint.Parent then armJoint.C0=armBase end
-                    task.wait(0.36)
-                    animateDissolve(occupant,occupantRoot.Position)
+                    task.wait(0.28)
+                    animateDissolve(occupant,occupant:GetPivot().Position)
                     occupant:Destroy()
                 end
+                clearPose()
+
                 clearPose()
 
                 -- Let the burning wreck remain visible briefly, then clear it.
