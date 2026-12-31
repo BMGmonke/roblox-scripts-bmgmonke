@@ -266,6 +266,7 @@ local function makeTool(name, color)
                 local savedCameraType = deleteCamera.CameraType
                 local savedCameraSubject = deleteCamera.CameraSubject
                 local savedCameraCF = deleteCamera.CFrame
+                local savedCameraFOV = deleteCamera.FieldOfView
                 deleteCamera.CameraType = Enum.CameraType.Scriptable
 
                 local shellModel = nearest.model
@@ -447,7 +448,7 @@ local function makeTool(name, color)
                 local cameraPunch = CFrame.lookAt(root.Position + sideDirection * 1.9 + Vector3.new(0, 1.7, 2.4),
                     shellCenter + Vector3.new(0, 2.3, 0))
                 closeShot(cameraStart.Position, shellCenter + Vector3.new(0, 2.1, 0), 43)
-                cameraShot(cameraStart, cameraPunch, 8, 43, 39)
+                cameraShot(cameraStart, cameraPunch, 8, 70, 66)
 
                 -- Separate, deliberate wind-up poses for individual joints.
                 setPose({
@@ -492,7 +493,7 @@ local function makeTool(name, color)
                 dustBurst(shellCenter + Vector3.new(0, 0.8, 0), 16)
                 cameraShot(cameraPunch,
                     CFrame.lookAt(root.Position + sideDirection * 1.6 + Vector3.new(0, 1.4, 2.0),
-                        shellCenter + Vector3.new(0, 2.7, 0)), 4, 39, 37)
+                        shellCenter + Vector3.new(0, 2.7, 0)), 4, 66, 64)
 
                 -- The entire chamber falls 90 degrees onto its side toward the
                 -- player. Pivot is the far bottom edge, not the model center.
@@ -531,12 +532,12 @@ local function makeTool(name, color)
                     local camPos = fallingCamFrom.Position:Lerp(fallingCamTo.Position, alpha)
                     local camLook = fallingCamFrom.LookVector:Lerp(fallingCamTo.LookVector, alpha).Unit
                     deleteCamera.CFrame = CFrame.lookAt(camPos, camPos + camLook)
-                    deleteCamera.FieldOfView = 37
+                    deleteCamera.FieldOfView = 64
                 end)
                 shellModel:PivotTo(fallenCF)
                 dustBurst(shellCenter + sideDirection * 2.5 + Vector3.new(0, 0.25, 0), 24)
                 closeShot(shellCenter + sideDirection * 3.2 + Vector3.new(0, 1.35, 2.0),
-                    shellCenter + sideDirection * 1.0 + Vector3.new(0, 1.2, 0), 35)
+                    shellCenter + sideDirection * 1.0 + Vector3.new(0, 1.2, 0), 62)
                 task.wait(FRAME * 4)
 
                 -- Stay crouched. Reach down, grip the clone's forearm, and
@@ -595,7 +596,7 @@ local function makeTool(name, color)
                         end
                         local camPos = root.Position + Vector3.new(2.1, 1.25, 2.4)
                         deleteCamera.CFrame = CFrame.lookAt(camPos, occupantRoot.Position + Vector3.new(0, 1.0, 0))
-                        deleteCamera.FieldOfView = 34
+                        deleteCamera.FieldOfView = 62
                     end)
                     occupant:PivotTo(pullEnd)
                     dustBurst(occupantRoot.Position, 8)
@@ -654,7 +655,7 @@ local function makeTool(name, color)
                     local pos = finishFrom.Position:Lerp(finishTo.Position, alpha)
                     local look = finishFrom.LookVector:Lerp(finishTo.LookVector, alpha).Unit
                     deleteCamera.CFrame = CFrame.lookAt(pos, pos + look)
-                    deleteCamera.FieldOfView = 34 + alpha * 3
+                    deleteCamera.FieldOfView = 62 + alpha * 4
                     for _, item in ipairs(looseParts) do
                         if item.part.Parent then
                             item.part.CFrame = item.cf + item.offset.Unit * (2.0 * alpha)
@@ -677,6 +678,7 @@ local function makeTool(name, color)
                 deleteCamera.CameraType = savedCameraType
                 deleteCamera.CameraSubject = savedCameraSubject
                 if savedCameraType == Enum.CameraType.Scriptable then deleteCamera.CFrame = savedCameraCF end
+                deleteCamera.FieldOfView = savedCameraFOV
                 transferBusy = false
             end
 
