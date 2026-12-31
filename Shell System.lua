@@ -257,12 +257,74 @@ local function makeTool(name, color)
                 if distance and distance < best then nearest, best = record, distance end
             end
             if nearest then
-                if nearest.occupant then nearest.occupant:Destroy() end
+                transferBusy = true
+                local humanoid = char:FindFirstChildOfClass("Humanoid")
+                local oldAutoRotate = humanoid and humanoid.AutoRotate
+                if humanoid then humanoid.AutoRotate = false end
+
+                -- Procedural right-arm smash animation (works without an uploaded animation asset).
+                local shoulder
+                for _, joint in ipairs(char:GetDescendants()) do
+                    if joint:IsA("Motor6D") and (joint.Name == "RightShoulder" or joint.Name == "Right Shoulder") then
+                        shoulder = joint
+                        break
+                    end
+                end
+                local originalC0 = shoulder and shoulder.C0
+                if shoulder then
+                    local windup = TweenService:Create(shoulder, TweenInfo.new(0.22, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+                        C0 = originalC0 * CFrame.Angles(math.rad(-105), 0, math.rad(25))
+                    })
+                    windup:Play()
+                    windup.Completed:Wait()
+                    local smash = TweenService:Create(shoulder, TweenInfo.new(0.13, Enum.EasingStyle.Back, Enum.EasingDirection.In), {
+                        C0 = originalC0 * CFrame.Angles(math.rad(65), 0, math.rad(-12))
+                    })
+                    smash:Play()
+                    smash.Completed:Wait()
+                    local recover = TweenService:Create(shoulder, TweenInfo.new(0.25, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+                        C0 = originalC0
+                    })
+                    recover:Play()
+                end
+
+                -- Burst the shell panels outward and fade the occupant away.
+                local occupant = nearest.occupant
+                if occupant then
+                    for _, part in ipairs(occupant:GetDescendants()) do
+                        if part:IsA("BasePart") then
+                            TweenService:Create(part, TweenInfo.new(0.32, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {
+                                Transparency = 1,
+                                Size = part.Size * 0.15
+                            }):Play()
+                        end
+                    end
+                end
+                local panelTweens = {}
+                for _, part in ipairs(nearest.model:GetDescendants()) do
+                    if part:IsA("BasePart") then
+                        local direction = (part.Position - nearest.model:GetPivot().Position)
+                        if direction.Magnitude < 0.05 then direction = Vector3.new(0, 1, 0) end
+                        local goal = {
+                            CFrame = part.CFrame + direction.Unit * 1.8,
+                            Transparency = 1,
+                            Size = part.Size * 0.35
+                        }
+                        local tween = TweenService:Create(part, TweenInfo.new(0.38, Enum.EasingStyle.Back, Enum.EasingDirection.In), goal)
+                        table.insert(panelTweens, tween)
+                        tween:Play()
+                    end
+                end
+                task.wait(0.4)
+                if occupant then occupant:Destroy() end
                 nearest.model:Destroy()
+                if shoulder and shoulder.Parent then shoulder.C0 = originalC0 end
+                if humanoid then humanoid.AutoRotate = oldAutoRotate end
                 if currentShell == nearest then currentShell = nil end
                 for i = #shells, 1, -1 do
                     if shells[i] == nearest then table.remove(shells, i) end
                 end
+                transferBusy = false
             end
             return
         end
@@ -331,18 +393,33 @@ local function transferTo(sourceShell, destination)
         return
     end
 
-    -- FIRST: physically put the real character INSIDE the transferrer chamber.
-    -- This is the chamber the player activated, not the selected destination.
-    local oldPivot = character:GetPivot()
+    -- Restore the cinematic camera path while preserving physical entry first.
+    local oldCameraType = camera.CameraType
+    local oldCameraSubject = camera.CameraSubject
+    local oldCameraCF = camera.CFrame
     local transferrerPivot = sourceShell and sourceShell.model.Parent
-        and shellStandingPivot(character, sourceShell.cf) or oldPivot
+        and shellStandingPivot(character, sourceShell.cf) or character:GetPivot()
+    local destinationPivot = shellStandingPivot(character, destination.cf)
+
+    camera.CameraType = Enum.CameraType.Scriptable
+    local approachCF = CFrame.lookAt(
+        transferrerPivot.Position + transferrerPivot.LookVector * -9 + Vector3.new(0, 4, 0),
+        transferrerPivot.Position + Vector3.new(0, 3, 0)
+    )
+    camera.CFrame = oldCameraCF
+    local enterTween = TweenService:Create(camera, TweenInfo.new(0.65, Enum.EasingStyle.Quad, Enum.EasingDirection.InOut), {
+        CFrame = approachCF
+    })
+    enterTween:Play()
+    enterTween.Completed:Wait()
+
+    -- Physically enter the transferrer chamber before the swap begins.
     character:PivotTo(transferrerPivot)
     characterRoot.AssemblyLinearVelocity = Vector3.zero
     characterRoot.AssemblyAngularVelocity = Vector3.zero
-    task.wait(0.55)
+    task.wait(0.45)
 
-    -- SECOND: leave a frozen body in the transferrer chamber, then transfer
-    -- the real character's consciousness/body control to the selected shell.
+    -- Leave the old body inside the transferrer, then move the real character.
     local parkedCopy = cloneBody(character, transferrerPivot, true)
     if parkedCopy then
         parkedCopy.Name = "ParkedCopy_" .. player.UserId
@@ -356,7 +433,14 @@ local function transferTo(sourceShell, destination)
         end
     end
 
-    local destinationPivot = shellStandingPivot(character, destination.cf)
+    local destinationCamCF = CFrame.lookAt(
+        destinationPivot.Position + destinationPivot.LookVector * -9 + Vector3.new(0, 4, 0),
+        destinationPivot.Position + Vector3.new(0, 3, 0)
+    )
+    local swapTween = TweenService:Create(camera, TweenInfo.new(0.8, Enum.EasingStyle.Quart, Enum.EasingDirection.InOut), {
+        CFrame = destinationCamCF
+    })
+    swapTween:Play()
     character:PivotTo(destinationPivot)
     characterRoot.AssemblyLinearVelocity = Vector3.zero
     characterRoot.AssemblyAngularVelocity = Vector3.zero
@@ -366,16 +450,17 @@ local function transferTo(sourceShell, destination)
             d.Anchored = false
         end
     end
+    swapTween.Completed:Wait()
 
-    -- THIRD: clear the destination's previous display body after arrival.
     if destination.occupant then
         destination.occupant:Destroy()
         destination.occupant = nil
         destination.occupantHumanoid = nil
     end
 
-    camera.CameraType = Enum.CameraType.Custom
+    camera.CameraType = oldCameraType == Enum.CameraType.Scriptable and Enum.CameraType.Custom or oldCameraType
     camera.CameraSubject = characterHumanoid
+    camera.CameraType = Enum.CameraType.Custom
     currentShell = destination
     transferBusy = false
 end
