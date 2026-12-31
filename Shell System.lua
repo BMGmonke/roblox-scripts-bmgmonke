@@ -664,15 +664,9 @@ local function makeTool(name, color)
                     shellModel:FindFirstChild("RightRail"),shellModel:FindFirstChild("Top"),
                     shellModel:FindFirstChild("Glass")
                 }
+                -- Smoke appears first while the camera holds on the wreck.
                 for _,part in ipairs(fireSources) do
                     if part and part:IsA("BasePart") then
-                        local fire=Instance.new("Fire")
-                        fire.Name="SXB_WreckFire"
-                        fire.Color=Color3.fromRGB(255,135,45)
-                        fire.SecondaryColor=Color3.fromRGB(255,220,125)
-                        fire.Heat=6
-                        fire.Size=3.5
-                        fire.Parent=part
                         local smoke=Instance.new("Smoke")
                         smoke.Name="SXB_WreckSmoke"
                         smoke.Color=Color3.fromRGB(65,68,75)
@@ -691,6 +685,18 @@ local function makeTool(name, color)
                 playRows(fireRows,function(r)
                     cameraAt(r[1],r[2],r[3],r[4],r[5],r[6],r[7])
                 end)
+                -- A delayed ignition gives the smoke a visible beat before flames catch.
+                for _,part in ipairs(fireSources) do
+                    if part and part:IsA("BasePart") then
+                        local fire=Instance.new("Fire")
+                        fire.Name="SXB_WreckFire"
+                        fire.Color=Color3.fromRGB(255,135,45)
+                        fire.SecondaryColor=Color3.fromRGB(255,220,125)
+                        fire.Heat=6
+                        fire.Size=3.5
+                        fire.Parent=part
+                    end
+                end
 
                 -- 06 / FLINCH: first a sharp involuntary recoil, then arms lower as balance returns.
                 local flinchRows={
