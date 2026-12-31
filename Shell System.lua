@@ -331,25 +331,19 @@ local function transferTo(sourceShell, destination)
         return
     end
 
-    -- Capture the source pose, then move the REAL character first.
+    -- FIRST: physically put the real character INSIDE the transferrer chamber.
+    -- This is the chamber the player activated, not the selected destination.
     local oldPivot = character:GetPivot()
-    local destinationPivot = shellStandingPivot(character, destination.cf)
-
-    -- FIRST: teleport the actual Player.Character into the destination shell.
-    -- No body copy is created, parented, or removed before this move.
-    character:PivotTo(destinationPivot)
+    local transferrerPivot = sourceShell and sourceShell.model.Parent
+        and shellStandingPivot(character, sourceShell.cf) or oldPivot
+    character:PivotTo(transferrerPivot)
     characterRoot.AssemblyLinearVelocity = Vector3.zero
     characterRoot.AssemblyAngularVelocity = Vector3.zero
-    for _, d in ipairs(character:GetDescendants()) do
-        if d:IsA("BasePart") then
-            d.LocalTransparencyModifier = 0
-            d.Anchored = false
-        end
-    end
+    task.wait(0.55)
 
-    -- SECOND: only after the real character has arrived, make a frozen visual
-    -- copy and place it at the exact position the player just left.
-    local parkedCopy = cloneBody(character, oldPivot, true)
+    -- SECOND: leave a frozen body in the transferrer chamber, then transfer
+    -- the real character's consciousness/body control to the selected shell.
+    local parkedCopy = cloneBody(character, transferrerPivot, true)
     if parkedCopy then
         parkedCopy.Name = "ParkedCopy_" .. player.UserId
         if sourceShell and sourceShell.model.Parent then
@@ -362,7 +356,18 @@ local function transferTo(sourceShell, destination)
         end
     end
 
-    -- THIRD: clear the destination's old display body after arrival.
+    local destinationPivot = shellStandingPivot(character, destination.cf)
+    character:PivotTo(destinationPivot)
+    characterRoot.AssemblyLinearVelocity = Vector3.zero
+    characterRoot.AssemblyAngularVelocity = Vector3.zero
+    for _, d in ipairs(character:GetDescendants()) do
+        if d:IsA("BasePart") then
+            d.LocalTransparencyModifier = 0
+            d.Anchored = false
+        end
+    end
+
+    -- THIRD: clear the destination's previous display body after arrival.
     if destination.occupant then
         destination.occupant:Destroy()
         destination.occupant = nil
