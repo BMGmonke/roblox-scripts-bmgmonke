@@ -353,18 +353,6 @@ local function makeTool(name, color)
                         task.wait(FRAME)
                     end
                 end
-                local function cameraShot(fromCF, toCF, count, fovStart, fovEnd)
-                    -- Explicit per-frame camera samples; CFrame is assigned directly.
-                    frames(count, function(frame, alpha)
-                        local smooth = alpha * alpha * (3 - 2 * alpha)
-                        local position = fromCF.Position:Lerp(toCF.Position, smooth)
-                        local lookFrom = fromCF.LookVector
-                        local lookTo = toCF.LookVector
-                        local look = (lookFrom:Lerp(lookTo, smooth)).Unit
-                        deleteCamera.CFrame = CFrame.lookAt(position, position + look)
-                        deleteCamera.FieldOfView = fovStart + (fovEnd - fovStart) * smooth
-                    end)
-                end
                 local function closeShot(position, target, fov)
                     deleteCamera.FieldOfView = fov
                     deleteCamera.CFrame = CFrame.lookAt(position, target)
@@ -398,25 +386,6 @@ local function makeTool(name, color)
                             if puff.Parent then puff:Destroy() end
                         end)
                     end
-                end
-                local function moveShellFrames(fromCF, toCF, count)
-                    frames(count, function(frame, alpha)
-                        -- Discrete 18fps transform samples, with no TweenService.
-                        local angle = math.rad(90) * alpha
-                        local pivot = shellStart * CFrame.new(-3, -0.1, 0)
-                        local rotation = CFrame.Angles(0, 0, -angle)
-                        shellModel:PivotTo(pivot * rotation * pivot:Inverse() * shellStart)
-                    end)
-                    shellModel:PivotTo(toCF)
-                end
-                local function moveOccupantFrames(fromCF, toCF, count)
-                    frames(count, function(frame, alpha)
-                        local smooth = alpha * alpha * (3 - 2 * alpha)
-                        local pos = fromCF.Position:Lerp(toCF.Position, smooth)
-                        local rot = fromCF.Rotation:Lerp(toCF.Rotation, smooth)
-                        occupant:PivotTo(CFrame.new(pos) * rot)
-                    end)
-                    occupant:PivotTo(toCF)
                 end
                 local function animateDissolve(model, origin)
                     local motes = {}
