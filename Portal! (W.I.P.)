@@ -2415,7 +2415,7 @@ end
 end
 
 local function sendPacket(packet)
--- Never move the local character unless another client can receive the packet.
+-- A changed packet gets a fresh two-second burst, then waits for another change.
 if #Players:GetPlayers() < 2 then return false end
 local char = player.Character
 local hum = char and char:FindFirstChildOfClass("Humanoid")
@@ -2426,30 +2426,35 @@ if hum.MoveDirection.Magnitude > 0.05 or root.AssemblyLinearVelocity.Magnitude >
 local originalCF, originalVelocity = root.CFrame, root.AssemblyLinearVelocity
 local oldAutoRotate, oldWalkSpeed, oldJumpPower = hum.AutoRotate, hum.WalkSpeed, hum.JumpPower
 local hiddenCache = {}
-local firstCode = MARKERS[1]
-local anchor = originalCF.Position - offsetFor(firstCode)
+local anchor = originalCF.Position - offsetFor(MARKERS[1])
 local symbols = makeSymbols(packet)
+local burstStarted = os.clock()
 local ok, err = pcall(function()
 hum.AutoRotate, hum.WalkSpeed, hum.JumpPower = false, 0, 0
 setCharacterHidden(char, true, hiddenCache)
 local function hold(code)
+if os.clock() - burstStarted >= 2 then return false end
 local target = CFrame.new(anchor + offsetFor(code)) * originalCF.Rotation
 root.CFrame = target
 root.AssemblyLinearVelocity = Vector3.zero
 local untilTime = os.clock() + HOLD
 while os.clock() < untilTime do
 if not root.Parent or hum.Health <= 0 then error("character changed during transmission") end
+if os.clock() - burstStarted >= 2 then break end
 root.CFrame = target
 root.AssemblyLinearVelocity = Vector3.zero
 RunService.Heartbeat:Wait()
 end
+return os.clock() - burstStarted < 2
 end
 for i, marker in MARKERS do
-hold((i - 1) * 4096 + marker)
+if not hold((i - 1) * 4096 + marker) then break end
 end
+if os.clock() - burstStarted < 2 then
 for i, symbol in symbols do
 local seq = (i + 3) % 8
-hold(seq * 4096 + symbol)
+if not hold(seq * 4096 + symbol) then break end
+end
 end
 end)
 if root.Parent then
