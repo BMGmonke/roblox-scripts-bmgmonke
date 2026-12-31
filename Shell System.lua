@@ -1488,168 +1488,187 @@ function openWheel(sourceShell)
         return
     end
 
-    -- Hover with constant small balance corrections until a shell is selected.
+    -- Cinematic composition: the consciousness stays on the LEFT, upright,
+    -- facing the camera. The actual radial shell wheel occupies the RIGHT.
     task.spawn(function()
         local tick=0
         while pendingConsciousness and pendingConsciousness.echo do
             tick+=1
             local st=pendingConsciousness
             local t=tick/60
-            local pos=st.echo:GetPivot().Position+Vector3.new(math.sin(t*1.7)*0.07,math.sin(t*2.2)*0.05,math.cos(t*1.4)*0.07)
-            st.echo:PivotTo(CFrame.new(pos)*entry.Rotation*CFrame.Angles(math.rad(4*math.sin(t*2.4)),math.rad(28+7*math.sin(t*0.8)),math.rad(6*math.sin(t*1.9))))
+            local center=st.echo:GetPivot().Position
+            local camPos=center+Vector3.new(0,1.2,22)
+            local camCF=CFrame.lookAt(camPos,center+Vector3.new(0,1.2,0))
+            local right=camCF.RightVector
+            local bob=Vector3.new(math.sin(t*1.35)*0.10,math.sin(t*2.0)*0.18,math.cos(t*1.1)*0.08)
+            local echoPos=center-right*5+bob
+            local facing=CFrame.lookAt(echoPos,camPos)
+            local balance=CFrame.Angles(math.rad(3*math.sin(t*1.7)),math.rad(2*math.sin(t*0.9)),math.rad(5*math.sin(t*1.45)))
+            st.echo:PivotTo(facing*balance)
             poseConsciousnessEcho(st.echo,"float",t)
-            camera.CFrame=CFrame.lookAt(pos+Vector3.new(0,1,15),pos+Vector3.new(0,0,0))
+            camera.CFrame=camCF
+            camera.FieldOfView=58
             task.wait(1/60)
         end
     end)
 
-    wheelGui = Instance.new("ScreenGui")
-    wheelGui.Name = "SXB_ShellWheel"
-    wheelGui.IgnoreGuiInset = true
-    wheelGui.ResetOnSpawn = false
-    wheelGui.Parent = playerGui
+    wheelGui=Instance.new("ScreenGui")
+    wheelGui.Name="SXB_ShellWheel"
+    wheelGui.IgnoreGuiInset=true
+    wheelGui.ResetOnSpawn=false
+    wheelGui.Parent=playerGui
 
-    local dim = Instance.new("TextButton")
-    dim.Name = "Backdrop"
-    dim.Size = UDim2.fromScale(1, 1)
-    dim.BackgroundColor3 = Color3.fromRGB(5, 9, 17)
-    dim.BackgroundTransparency = 0.25
-    dim.Text = ""
-    dim.AutoButtonColor = false
-    dim.Parent = wheelGui
-    dim.Active = false
+    local dim=Instance.new("Frame")
+    dim.Name="Backdrop"
+    dim.Size=UDim2.fromScale(1,1)
+    dim.BackgroundColor3=Color3.fromRGB(3,7,15)
+    dim.BackgroundTransparency=0.22
+    dim.BorderSizePixel=0
+    dim.Parent=wheelGui
 
-    wheelFrame = Instance.new("Frame")
-    wheelFrame.Name = "SlidingWheel"
-    wheelFrame.Size = UDim2.fromScale(1, 1)
-    wheelFrame.Position = UDim2.fromScale(1, 0)
-    wheelFrame.BackgroundTransparency = 1
-    wheelFrame.Parent = wheelGui
+    wheelFrame=Instance.new("Frame")
+    wheelFrame.Name="ActualShellWheel"
+    wheelFrame.AnchorPoint=Vector2.new(0.5,0.5)
+    wheelFrame.Size=UDim2.fromOffset(500,500)
+    wheelFrame.Position=UDim2.new(1.35,0,0.5,0)
+    wheelFrame.BackgroundTransparency=1
+    wheelFrame.Parent=wheelGui
 
-    local title = Instance.new("TextLabel")
-    title.BackgroundTransparency = 1
-    title.Size = UDim2.new(1, -30, 0, 48)
-    title.Position = UDim2.fromOffset(15, 22)
-    title.Font = Enum.Font.GothamBold
-    title.Text = "SHELL NETWORK"
-    title.TextColor3 = Color3.fromRGB(220, 245, 255)
-    title.TextSize = 25
-    title.Parent = wheelFrame
+    local heading=Instance.new("TextLabel")
+    heading.BackgroundTransparency=1
+    heading.Position=UDim2.new(0,0,0,0)
+    heading.Size=UDim2.new(1,0,0,38)
+    heading.Font=Enum.Font.GothamBold
+    heading.Text="SHELL SELECTOR"
+    heading.TextColor3=Color3.fromRGB(220,245,255)
+    heading.TextSize=22
+    heading.Parent=wheelFrame
 
-    local subtitle = Instance.new("TextLabel")
-    subtitle.BackgroundTransparency = 1
-    subtitle.Size = UDim2.new(1, -30, 0, 25)
-    subtitle.Position = UDim2.fromOffset(15, 66)
-    subtitle.Font = Enum.Font.Gotham
-    subtitle.Text = "SELECT A BODY DESTINATION"
-    subtitle.TextColor3 = Color3.fromRGB(110, 195, 220)
-    subtitle.TextSize = 13
-    subtitle.Parent = wheelFrame
+    local subtitle=Instance.new("TextLabel")
+    subtitle.BackgroundTransparency=1
+    subtitle.Position=UDim2.new(0,0,0,38)
+    subtitle.Size=UDim2.new(1,0,0,22)
+    subtitle.Font=Enum.Font.Gotham
+    subtitle.Text="CHOOSE A DESTINATION"
+    subtitle.TextColor3=Color3.fromRGB(105,195,225)
+    subtitle.TextSize=11
+    subtitle.Parent=wheelFrame
 
-    local scroll = Instance.new("ScrollingFrame")
-    scroll.Name = "ShellChoices"
-    scroll.AnchorPoint = Vector2.new(0.5, 0.5)
-    scroll.Position = UDim2.fromScale(0.5, 0.55)
-    scroll.Size = UDim2.new(1, -24, 0, 290)
-    scroll.BackgroundTransparency = 1
-    scroll.BorderSizePixel = 0
-    scroll.ScrollBarThickness = 5
-    scroll.ScrollingDirection = Enum.ScrollingDirection.X
-    scroll.CanvasSize = UDim2.fromOffset(#available * 218, 0)
-    scroll.Parent = wheelFrame
+    local disc=Instance.new("Frame")
+    disc.Name="WheelDisc"
+    disc.AnchorPoint=Vector2.new(0.5,0.5)
+    disc.Position=UDim2.fromScale(0.5,0.57)
+    disc.Size=UDim2.fromOffset(420,420)
+    disc.BackgroundColor3=Color3.fromRGB(13,25,39)
+    disc.BackgroundTransparency=0.08
+    disc.BorderSizePixel=0
+    disc.Parent=wheelFrame
+    local discCorner=Instance.new("UICorner")
+    discCorner.CornerRadius=UDim.new(1,0)
+    discCorner.Parent=disc
+    local discStroke=Instance.new("UIStroke")
+    discStroke.Color=Color3.fromRGB(55,170,210)
+    discStroke.Thickness=3
+    discStroke.Parent=disc
 
-    local layout = Instance.new("UIListLayout")
-    layout.FillDirection = Enum.FillDirection.Horizontal
-    layout.Padding = UDim.new(0, 12)
-    layout.SortOrder = Enum.SortOrder.LayoutOrder
-    layout.Parent = scroll
+    local inner=Instance.new("Frame")
+    inner.AnchorPoint=Vector2.new(0.5,0.5)
+    inner.Position=UDim2.fromScale(0.5,0.5)
+    inner.Size=UDim2.fromOffset(142,142)
+    inner.BackgroundColor3=Color3.fromRGB(5,13,24)
+    inner.BorderSizePixel=0
+    inner.Parent=disc
+    local innerCorner=Instance.new("UICorner")
+    innerCorner.CornerRadius=UDim.new(1,0)
+    innerCorner.Parent=inner
+    local innerStroke=Instance.new("UIStroke")
+    innerStroke.Color=Color3.fromRGB(75,190,225)
+    innerStroke.Thickness=2
+    innerStroke.Parent=inner
+    local hub=Instance.new("TextLabel")
+    hub.BackgroundTransparency=1
+    hub.Size=UDim2.fromScale(1,1)
+    hub.Font=Enum.Font.GothamBold
+    hub.Text="SXB\nLINK"
+    hub.TextColor3=Color3.fromRGB(160,225,255)
+    hub.TextSize=19
+    hub.Parent=inner
 
-    for index, record in ipairs(available) do
-        local card = Instance.new("Frame")
-        card.Name = "ShellCard_" .. record.id
-        card.Size = UDim2.fromOffset(204, 258)
-        card.BackgroundColor3 = Color3.fromRGB(18, 28, 42)
-        card.BorderSizePixel = 0
-        card.LayoutOrder = index
-        card.Parent = scroll
-        local corner = Instance.new("UICorner")
-        corner.CornerRadius = UDim.new(0, 12)
-        corner.Parent = card
-        local stroke = Instance.new("UIStroke")
-        stroke.Color = record == sourceShell and Color3.fromRGB(255, 190, 85) or Color3.fromRGB(65, 145, 175)
-        stroke.Thickness = 1.5
-        stroke.Parent = card
+    local count=#available
+    local radius=157
+    for index,record in ipairs(available) do
+        local angle=(-math.pi/2)+(index-1)*(2*math.pi/math.max(count,1))
+        local x=0.5+math.cos(angle)*radius/420
+        local y=0.5+math.sin(angle)*radius/420
+        local node=Instance.new("Frame")
+        node.Name="WheelNode_"..record.id
+        node.AnchorPoint=Vector2.new(0.5,0.5)
+        node.Position=UDim2.fromScale(x,y)
+        node.Size=UDim2.fromOffset(112,112)
+        node.BackgroundColor3=Color3.fromRGB(20,38,55)
+        node.BorderSizePixel=0
+        node.Parent=disc
+        local nodeCorner=Instance.new("UICorner")
+        nodeCorner.CornerRadius=UDim.new(1,0)
+        nodeCorner.Parent=node
+        local nodeStroke=Instance.new("UIStroke")
+        nodeStroke.Color=record==sourceShell and Color3.fromRGB(255,190,90) or Color3.fromRGB(65,175,215)
+        nodeStroke.Thickness=2
+        nodeStroke.Parent=node
 
-        local viewport = Instance.new("ViewportFrame")
-        viewport.Name = "ShellPreview"
-        viewport.Position = UDim2.fromOffset(8, 8)
-        viewport.Size = UDim2.new(1, -16, 0, 166)
-        viewport.BackgroundColor3 = Color3.fromRGB(10, 17, 27)
-        viewport.BorderSizePixel = 0
-        viewport.Parent = card
-        makePreview(viewport, record)
+        local viewport=Instance.new("ViewportFrame")
+        viewport.Name="ShellPreview"
+        viewport.Position=UDim2.fromOffset(7,7)
+        viewport.Size=UDim2.fromOffset(98,78)
+        viewport.BackgroundColor3=Color3.fromRGB(8,16,27)
+        viewport.BackgroundTransparency=0.08
+        viewport.BorderSizePixel=0
+        viewport.Parent=node
+        makePreview(viewport,record)
 
-        local label = Instance.new("TextLabel")
-        label.BackgroundTransparency = 1
-        label.Position = UDim2.fromOffset(8, 180)
-        label.Size = UDim2.new(1, -16, 0, 26)
-        label.Font = Enum.Font.GothamBold
-        label.Text = ("SHELL %03d"):format(record.id)
-        label.TextColor3 = Color3.fromRGB(235, 245, 255)
-        label.TextSize = 16
-        label.Parent = card
+        local label=Instance.new("TextLabel")
+        label.BackgroundTransparency=1
+        label.Position=UDim2.fromOffset(2,85)
+        label.Size=UDim2.new(1,-4,0,20)
+        label.Font=Enum.Font.GothamBold
+        label.Text=("SHELL %03d"):format(record.id)
+        label.TextColor3=Color3.fromRGB(235,247,255)
+        label.TextSize=10
+        label.Parent=node
 
-        local state = Instance.new("TextLabel")
-        state.BackgroundTransparency = 1
-        state.Position = UDim2.fromOffset(8, 205)
-        state.Size = UDim2.new(1, -16, 0, 18)
-        state.Font = Enum.Font.Gotham
-        state.Text = record.occupant and "BODY STORED" or "EMPTY VESSEL"
-        state.TextColor3 = record.occupant and Color3.fromRGB(100, 230, 185) or Color3.fromRGB(160, 175, 190)
-        state.TextSize = 11
-        state.Parent = card
-
-        local selectButton = Instance.new("TextButton")
-        selectButton.Position = UDim2.fromOffset(8, 228)
-        selectButton.Size = UDim2.new(1, -16, 0, 25)
-        selectButton.BackgroundColor3 = Color3.fromRGB(35, 115, 145)
-        selectButton.BorderSizePixel = 0
-        selectButton.Font = Enum.Font.GothamBold
-        selectButton.Text = record == sourceShell and "CURRENT SHELL" or "TRANSFER"
-        selectButton.TextColor3 = Color3.new(1, 1, 1)
-        selectButton.TextSize = 12
-        selectButton.Parent = card
-        local buttonCorner = Instance.new("UICorner")
-        buttonCorner.CornerRadius = UDim.new(0, 7)
-        buttonCorner.Parent = selectButton
-        selectButton.Activated:Connect(function()
-            if record ~= sourceShell then transferTo(sourceShell, record)
+        local hit=Instance.new("TextButton")
+        hit.Name="SelectShell"
+        hit.Size=UDim2.fromScale(1,1)
+        hit.BackgroundTransparency=1
+        hit.Text=""
+        hit.Parent=node
+        hit.Activated:Connect(function()
+            if record~=sourceShell then transferTo(sourceShell,record)
             else cancelPendingConsciousness() end
         end)
-        table.insert(wheelItems, card)
+        table.insert(wheelItems,node)
     end
 
-    local close = Instance.new("TextButton")
-    close.AnchorPoint = Vector2.new(0.5, 1)
-    close.Position = UDim2.new(0.5, 0, 1, -20)
-    close.Size = UDim2.fromOffset(130, 36)
-    close.BackgroundColor3 = Color3.fromRGB(50, 60, 75)
-    close.BorderSizePixel = 0
-    close.Font = Enum.Font.GothamBold
-    close.Text = "RETURN"
-    close.TextColor3 = Color3.new(1, 1, 1)
-    close.TextSize = 13
-    close.Parent = wheelFrame
-    close.Activated:Connect(cancelPendingConsciousness)
+    local returnButton=Instance.new("TextButton")
+    returnButton.AnchorPoint=Vector2.new(0.5,1)
+    returnButton.Position=UDim2.new(0.5,0,1,0)
+    returnButton.Size=UDim2.fromOffset(128,34)
+    returnButton.BackgroundColor3=Color3.fromRGB(40,57,75)
+    returnButton.BorderSizePixel=0
+    returnButton.Font=Enum.Font.GothamBold
+    returnButton.Text="RETURN"
+    returnButton.TextColor3=Color3.new(1,1,1)
+    returnButton.TextSize=12
+    returnButton.Parent=wheelFrame
+    local returnCorner=Instance.new("UICorner")
+    returnCorner.CornerRadius=UDim.new(0,8)
+    returnCorner.Parent=returnButton
+    returnButton.Activated:Connect(cancelPendingConsciousness)
 
-    TweenService:Create(dim,TweenInfo.new(0.28,Enum.EasingStyle.Quad,Enum.EasingDirection.Out),{
-        BackgroundTransparency=0.38
-    }):Play()
-    TweenService:Create(wheelFrame,TweenInfo.new(0.48,Enum.EasingStyle.Quint,Enum.EasingDirection.Out),{
-        Position=UDim2.fromScale(0,0)
+    TweenService:Create(wheelFrame,TweenInfo.new(0.72,Enum.EasingStyle.Back,Enum.EasingDirection.Out),{
+        Position=UDim2.new(0.77,0,0.5,0)
     }):Play()
 end
-
 -- Re-create the tools after respawn; the active shell body remains client-side.
 local function giveTools()
     makeTool("Full Shell", Color3.fromRGB(70, 180, 220))
