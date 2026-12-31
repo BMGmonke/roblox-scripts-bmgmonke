@@ -1436,7 +1436,7 @@ function openWheel(sourceShell)
             local st=pendingConsciousness
             local t=tick/60
             local pos=st.echo:GetPivot().Position+Vector3.new(math.sin(t*1.7)*0.07,math.sin(t*2.2)*0.05,math.cos(t*1.4)*0.07)
-            st.echo:PivotTo(CFrame.new(pos)*entry.Rotation*CFrame.Angles(math.rad(4*math.sin(t*2.4)),math.rad(9*math.sin(t*0.8)),math.rad(6*math.sin(t*1.9))))
+            st.echo:PivotTo(CFrame.new(pos)*entry.Rotation*CFrame.Angles(math.rad(4*math.sin(t*2.4)),math.rad(28+7*math.sin(t*0.8)),math.rad(6*math.sin(t*1.9))))
             poseConsciousnessEcho(st.echo,"float",t)
             camera.CFrame=CFrame.lookAt(pos+Vector3.new(0,1,15),pos+Vector3.new(0,0,0))
             task.wait(1/60)
