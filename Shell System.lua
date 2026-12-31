@@ -437,113 +437,229 @@ local function makeTool(name, color)
                     for _, item in ipairs(motes) do if item.part.Parent then item.part:Destroy() end end
                 end
 
-                -- Establish the action geography and frame the subject tightly.
+                -- Cinematic delete sequence: face close-up, impact, controlled tip,
+                -- fire, recoil/leap, delayed blast, blackout, then the rescue pull.
                 local sideDirection = shellStart.RightVector
-                local sideSpot = shellCenter + sideDirection * 5.0
-                local sideCF = CFrame.lookAt(Vector3.new(sideSpot.X, root.Position.Y, sideSpot.Z), shellCenter)
+                local sideSpot = shellCenter + sideDirection * 7.0
+                local sideCF = CFrame.lookAt(
+                    Vector3.new(sideSpot.X, root.Position.Y, sideSpot.Z),
+                    shellCenter + Vector3.new(0, 2.5, 0)
+                )
                 char:PivotTo(sideCF)
                 root.AssemblyLinearVelocity = Vector3.zero
-                local cameraStart = CFrame.lookAt(root.Position + sideDirection * 2.5 + Vector3.new(0, 2.0, 3.2),
-                    shellCenter + Vector3.new(0, 2.2, 0))
-                local cameraPunch = CFrame.lookAt(root.Position + sideDirection * 1.9 + Vector3.new(0, 1.7, 2.4),
-                    shellCenter + Vector3.new(0, 2.3, 0))
-                closeShot(cameraStart.Position, shellCenter + Vector3.new(0, 2.1, 0), 43)
-                cameraShot(cameraStart, cameraPunch, 8, 70, 66)
+                root.AssemblyAngularVelocity = Vector3.zero
 
-                -- Separate, deliberate wind-up poses for individual joints.
-                setPose({
-                    RightShoulder = {r = Vector3.new(-35, 5, 48)},
-                    RightElbow = {r = Vector3.new(0, 0, -88)},
-                    RightWrist = {r = Vector3.new(0, 0, 10)},
-                    LeftShoulder = {r = Vector3.new(14, -5, -24)},
-                    LeftElbow = {r = Vector3.new(0, 0, -20)},
-                    Waist = {r = Vector3.new(0, -10, -12)},
-                    Neck = {r = Vector3.new(0, 6, 3)}
-                })
-                task.wait(FRAME * 3)
-
-                -- Punch pose is reached in distinct 18fps samples.
-                local windup = {
-                    RightShoulder = {r = Vector3.new(-35, 5, 48)},
-                    RightElbow = {r = Vector3.new(0, 0, -88)},
-                    RightWrist = {r = Vector3.new(0, 0, 10)},
-                    LeftShoulder = {r = Vector3.new(14, -5, -24)},
-                    Waist = {r = Vector3.new(0, -10, -12)}
-                }
-                local punch = {
-                    RightShoulder = {r = Vector3.new(68, 0, -5)},
-                    RightElbow = {r = Vector3.new(0, 0, -5)},
-                    RightWrist = {r = Vector3.new(0, 0, 3)},
-                    LeftShoulder = {r = Vector3.new(-10, 0, -16)},
-                    Waist = {r = Vector3.new(0, 16, 7)},
-                    Neck = {r = Vector3.new(0, -4, 0)}
-                }
-                frames(5, function(frame, alpha)
-                    local data = {}
-                    for key, goal in pairs(punch) do
-                        local from = windup[key] or {r = Vector3.zero}
-                        data[key] = {r = from.r:Lerp(goal.r, alpha)}
-                    end
-                    setPose(data)
+                -- Put the player's face clearly in frame before the hit.
+                local faceTarget = root.Position + Vector3.new(0, 1.45, 0)
+                local faceCamera = root.Position + root.CFrame.LookVector * 4.3 + Vector3.new(0, 1.65, 0)
+                closeShot(faceCamera, faceTarget, 52)
+                frames(10, function(frame, alpha)
+                    local p = faceCamera + Vector3.new(0, 0.12 * alpha, 0)
+                    deleteCamera.CFrame = CFrame.lookAt(p, faceTarget)
                 end)
-                local panel = shellModel:FindFirstChild("LeftRail") or shellModel:FindFirstChild("RightRail")
-                if panel and panel:IsA("BasePart") then
-                    panel.CFrame = panel.CFrame * CFrame.new(-0.65, 0, 0) * CFrame.Angles(0, 0, math.rad(10))
-                end
-                dustBurst(shellCenter + Vector3.new(0, 0.8, 0), 16)
-                cameraShot(cameraPunch,
-                    CFrame.lookAt(root.Position + sideDirection * 1.6 + Vector3.new(0, 1.4, 2.0),
-                        shellCenter + Vector3.new(0, 2.7, 0)), 4, 66, 64)
 
-                -- The entire chamber falls 90 degrees onto its side toward the
-                -- player. Pivot is the far bottom edge, not the model center.
-                -- The player crouches in place as the chamber lands beside/over
-                -- the character's silhouette; it never springs back upright.
-                local fallPivot = shellStart * CFrame.new(-3, -0.1, 0)
-                local fallRotation = CFrame.Angles(0, 0, -math.rad(90))
-                local fallenCF = fallPivot * fallRotation * fallPivot:Inverse() * shellStart
-                local crouchPose = {
-                    RightShoulder = {r = Vector3.new(12, 0, 48)},
-                    LeftShoulder = {r = Vector3.new(28, 0, -42)},
-                    RightElbow = {r = Vector3.new(0, 0, -62)},
-                    LeftElbow = {r = Vector3.new(0, 0, -50)},
-                    RightHip = {r = Vector3.new(-58, 0, 0)},
-                    LeftHip = {r = Vector3.new(-58, 0, 0)},
-                    RightKnee = {r = Vector3.new(82, 0, 0)},
-                    LeftKnee = {r = Vector3.new(82, 0, 0)},
-                    Waist = {r = Vector3.new(24, 0, 0)},
-                    Neck = {r = Vector3.new(-10, 0, 0)}
+                -- Pull the striking arm back, then drive the fist into the shell.
+                local windup = {
+                    RightShoulder = {r = Vector3.new(-48, 8, 54)},
+                    RightElbow = {r = Vector3.new(0, 0, -92)},
+                    RightWrist = {r = Vector3.new(0, 0, 8)},
+                    LeftShoulder = {r = Vector3.new(18, 0, -24)},
+                    LeftElbow = {r = Vector3.new(0, 0, -24)},
+                    Waist = {r = Vector3.new(0, -14, -12)},
+                    Neck = {r = Vector3.new(0, 8, 4)}
                 }
-                local fallingCamFrom = CFrame.lookAt(
-                    shellCenter + sideDirection * 4.4 + Vector3.new(0, 2.2, 3.0),
-                    shellCenter + Vector3.new(0, 2.8, 0))
-                local fallingCamTo = CFrame.lookAt(
-                    shellCenter + sideDirection * 3.1 + Vector3.new(0, 1.6, 2.2),
-                    shellCenter + sideDirection * 1.2 + Vector3.new(0, 1.4, 0))
+                setPose(windup)
+                local impactCamera = CFrame.lookAt(
+                    root.Position + sideDirection * 2.0 + Vector3.new(0, 2.6, 4.8),
+                    shellCenter + Vector3.new(0, 3.1, 0)
+                )
+                closeShot(impactCamera.Position, shellCenter + Vector3.new(0, 3.0, 0), 58)
+                frames(5, function(frame, alpha)
+                    local punch = {
+                        RightShoulder = {r = Vector3.new(74, 0, -8)},
+                        RightElbow = {r = Vector3.new(0, 0, -8)},
+                        RightWrist = {r = Vector3.new(0, 0, 0)},
+                        LeftShoulder = {r = Vector3.new(-12, 0, -16)},
+                        Waist = {r = Vector3.new(0, 18, 8)},
+                        Neck = {r = Vector3.new(0, -5, 0)}
+                    }
+                    local pose = {}
+                    for key, goal in pairs(punch) do
+                        pose[key] = {r = (windup[key] and windup[key].r or Vector3.zero):Lerp(goal.r, alpha)}
+                    end
+                    setPose(pose)
+                end)
+                dustBurst(shellCenter + Vector3.new(0, 1.2, 0), 18)
+
+                -- Tip around the near bottom edge. The base edge becomes the
+                -- ground contact, so the wide base cannot rotate underneath the floor.
+                local tipPivot = shellStart * CFrame.new(3, -0.25, 0)
+                local tipRotation = CFrame.Angles(0, 0, -math.rad(90))
+                local fallenCF = tipPivot * tipRotation * tipPivot:Inverse() * shellStart
+                local originalParts = {}
+                for _, part in ipairs(shellModel:GetDescendants()) do
+                    if part:IsA("BasePart") and part ~= occupantRoot then
+                        originalParts[#originalParts + 1] = {part = part, cf = part.CFrame}
+                    end
+                end
+                local tipCameraFrom = CFrame.lookAt(
+                    root.Position + sideDirection * 2.5 + Vector3.new(0, 2.7, 5.2),
+                    shellCenter + Vector3.new(0, 4.0, 0)
+                )
+                local tipCameraTo = CFrame.lookAt(
+                    shellCenter + sideDirection * 7.0 + Vector3.new(0, 3.0, 5.5),
+                    shellCenter + sideDirection * 3.0 + Vector3.new(0, 2.5, 0)
+                )
                 frames(18, function(frame, alpha)
                     local angle = math.rad(90) * alpha
-                    shellModel:PivotTo(fallPivot * CFrame.Angles(0, 0, -angle) * fallPivot:Inverse() * shellStart)
-                    local crouchAlpha = math.min(1, alpha * 1.5)
-                    local poseData = {}
-                    for key, data in pairs(crouchPose) do
-                        poseData[key] = {r = data.r * crouchAlpha}
-                    end
-                    setPose(poseData)
-                    local camPos = fallingCamFrom.Position:Lerp(fallingCamTo.Position, alpha)
-                    local camLook = fallingCamFrom.LookVector:Lerp(fallingCamTo.LookVector, alpha).Unit
-                    deleteCamera.CFrame = CFrame.lookAt(camPos, camPos + camLook)
-                    deleteCamera.FieldOfView = 64
+                    local transform = tipPivot * CFrame.Angles(0, 0, -angle) * tipPivot:Inverse()
+                    shellModel:PivotTo(transform * shellStart)
+                    local p = tipCameraFrom.Position:Lerp(tipCameraTo.Position, alpha)
+                    local look = tipCameraFrom.LookVector:Lerp(tipCameraTo.LookVector, alpha).Unit
+                    deleteCamera.CFrame = CFrame.lookAt(p, p + look)
+                    deleteCamera.FieldOfView = 58
                 end)
                 shellModel:PivotTo(fallenCF)
-                dustBurst(shellCenter + sideDirection * 2.5 + Vector3.new(0, 0.25, 0), 24)
-                closeShot(shellCenter + sideDirection * 3.2 + Vector3.new(0, 1.35, 2.0),
-                    shellCenter + sideDirection * 1.0 + Vector3.new(0, 1.2, 0), 62)
-                task.wait(FRAME * 4)
+                dustBurst(shellCenter + sideDirection * 3.0 + Vector3.new(0, 0.3, 0), 24)
 
-                -- Stay crouched. Reach down, grip the clone's forearm, and
-                -- pull the clone out by that arm with a direct frame-by-frame
-                -- body path. No snap-back or floating whole-body tween.
-                if occupant and occupantRoot then
+                -- Start fire and smoke on the fallen machine.
+                local fireSources = {
+                    shellModel:FindFirstChild("Back"),
+                    shellModel:FindFirstChild("LeftRail"),
+                    shellModel:FindFirstChild("RightRail"),
+                    shellModel:FindFirstChild("Top"),
+                    shellModel:FindFirstChild("Glass")
+                }
+                for _, source in ipairs(fireSources) do
+                    if source and source:IsA("BasePart") then
+                        local fire = Instance.new("Fire")
+                        fire.Name = "SXB_WreckFire"
+                        fire.Color = Color3.fromRGB(255, 145, 55)
+                        fire.SecondaryColor = Color3.fromRGB(255, 220, 115)
+                        fire.Heat = 7
+                        fire.Size = 4
+                        fire.Parent = source
+                        local smoke = Instance.new("Smoke")
+                        smoke.Name = "SXB_WreckSmoke"
+                        smoke.Color = Color3.fromRGB(75, 78, 85)
+                        smoke.Opacity = 0.32
+                        smoke.RiseVelocity = 5
+                        smoke.Size = 5
+                        smoke.Parent = source
+                    end
+                end
+
+                -- The player recoils from the falling wreck.
+                local flinch = {
+                    RightShoulder = {r = Vector3.new(-30, 0, 64)},
+                    LeftShoulder = {r = Vector3.new(-30, 0, -64)},
+                    RightElbow = {r = Vector3.new(0, 0, -45)},
+                    LeftElbow = {r = Vector3.new(0, 0, 45)},
+                    Waist = {r = Vector3.new(-20, 0, 0)},
+                    Neck = {r = Vector3.new(-18, 0, 0)}
+                }
+                frames(6, function(frame, alpha)
+                    local pose = {}
+                    for key, goal in pairs(flinch) do pose[key] = {r = goal.r * alpha} end
+                    setPose(pose)
+                    local p = root.Position + Vector3.new(0, 0.15 * alpha, 0)
+                    deleteCamera.CFrame = CFrame.lookAt(
+                        p + root.CFrame.LookVector * 4.0 + Vector3.new(0, 1.7, 0),
+                        root.Position + Vector3.new(0, 1.4, 0)
+                    )
+                end)
+
+                -- Leap away. The explosion is triggered after nine 18fps
+                -- frames (half a second) have elapsed from the leap's start.
+                local leapStart = char:GetPivot()
+                local leapRotation = leapStart.Rotation
+                local away = sideDirection
+                local function leapFrames(firstFrame, count)
+                    frames(count, function(frame, alpha)
+                        local total = (firstFrame + frame - 1) / 18
+                        local x = 4.8 * total
+                        local y = math.sin(math.pi * total) * 2.3
+                        char:PivotTo(CFrame.new(leapStart.Position + away * x + Vector3.new(0, y, 0)) * leapRotation)
+                        local focus = root.Position + Vector3.new(0, 1.4, 0)
+                        local camPos = root.Position + root.CFrame.LookVector * 4.2 + Vector3.new(0, 2.0, 0)
+                        deleteCamera.CFrame = CFrame.lookAt(camPos, focus)
+                        deleteCamera.FieldOfView = 58
+                    end)
+                end
+                leapFrames(1, 9)
+
+                -- A zero-pressure Explosion supplies the visual blast without
+                -- applying blast force or breaking character joints.
+                local blast = Instance.new("Explosion")
+                blast.Position = shellCenter + sideDirection * 3.0 + Vector3.new(0, 2.0, 0)
+                blast.BlastRadius = 9
+                blast.BlastPressure = 0
+                blast.DestroyJointRadiusPercent = 0
+                blast.Parent = Workspace
+
+                local blackoutGui = Instance.new("ScreenGui")
+                blackoutGui.Name = "SXB_DeleteBlackout"
+                blackoutGui.IgnoreGuiInset = true
+                blackoutGui.DisplayOrder = 100000
+                blackoutGui.ResetOnSpawn = false
+                blackoutGui.Parent = playerGui
+                local blackout = Instance.new("Frame")
+                blackout.Name = "Black"
+                blackout.Size = UDim2.fromScale(1, 1)
+                blackout.BackgroundColor3 = Color3.new(0, 0, 0)
+                blackout.BackgroundTransparency = 1
+                blackout.BorderSizePixel = 0
+                blackout.Parent = blackoutGui
+                frames(4, function(frame, alpha)
+                    blackout.BackgroundTransparency = 1 - alpha
+                end)
+
+                -- Finish the leap behind the black screen.
+                leapFrames(10, 9)
+                task.wait(0.4)
+                local wreckCamera = CFrame.lookAt(
+                    shellCenter + sideDirection * 9 + Vector3.new(0, 4.0, 7.0),
+                    shellCenter + sideDirection * 3.0 + Vector3.new(0, 1.0, 0)
+                )
+                deleteCamera.CFrame = wreckCamera
+                deleteCamera.FieldOfView = 58
+                frames(8, function(frame, alpha)
+                    blackout.BackgroundTransparency = alpha
+                end)
+                blackoutGui:Destroy()
+
+                -- The player returns to the burning wreck and crouches beside it.
+                local approachStart = char:GetPivot()
+                local approachEnd = CFrame.lookAt(
+                    shellCenter + sideDirection * 5.2 + Vector3.new(0, 0.1, 0),
+                    shellCenter + sideDirection * 2.0 + Vector3.new(0, 1.0, 0)
+                )
+                frames(12, function(frame, alpha)
+                    local smooth = alpha * alpha * (3 - 2 * alpha)
+                    local pos = approachStart.Position:Lerp(approachEnd.Position, smooth)
+                    local rot = approachStart.Rotation:Lerp(approachEnd.Rotation, smooth)
+                    char:PivotTo(CFrame.new(pos) * rot)
+                    local camPos = pos + sideDirection * 2.8 + Vector3.new(0, 2.0, 4.0)
+                    deleteCamera.CFrame = CFrame.lookAt(camPos, shellCenter + sideDirection * 2.5 + Vector3.new(0, 1.2, 0))
+                end)
+
+                local crouch = {
+                    RightShoulder = {r = Vector3.new(28, 0, -48)},
+                    LeftShoulder = {r = Vector3.new(22, 0, 42)},
+                    RightElbow = {r = Vector3.new(0, 0, -65)},
+                    LeftElbow = {r = Vector3.new(0, 0, 55)},
+                    RightHip = {r = Vector3.new(-52, 0, 0)},
+                    LeftHip = {r = Vector3.new(-52, 0, 0)},
+                    RightKnee = {r = Vector3.new(78, 0, 0)},
+                    LeftKnee = {r = Vector3.new(78, 0, 0)},
+                    Waist = {r = Vector3.new(22, 0, 0)},
+                    Neck = {r = Vector3.new(-8, 0, 0)}
+                }
+                setPose(crouch)
+
+                -- Reach into the flames, pull the stored body through the fire,
+                -- then let the visual body fade away.
+                if occupant and occupant.Parent and occupantRoot then
                     for _, part in ipairs(occupant:GetDescendants()) do
                         if part:IsA("BasePart") then
                             part.Anchored = true
@@ -560,113 +676,56 @@ local function makeTool(name, color)
                             break
                         end
                     end
-                    if armJoint then
-                        armJoint.C0 = armBase * CFrame.Angles(math.rad(-48), 0, math.rad(-32))
-                    end
-                    local grabStart = CFrame.lookAt(
-                        occupantRoot.Position + Vector3.new(0, -0.4, 0),
-                        occupantRoot.Position + Vector3.new(0, 0, 4))
-                    local pullEnd = CFrame.lookAt(
-                        shellCenter + sideDirection * 2.0 + Vector3.new(0, 0.1, 0),
-                        shellCenter + sideDirection * 5.0)
-                    local handReach = {
-                        RightShoulder = {r = Vector3.new(42, 0, -72)},
-                        RightElbow = {r = Vector3.new(0, 0, -78)},
-                        RightWrist = {r = Vector3.new(0, 0, -12)},
-                        LeftShoulder = {r = Vector3.new(16, 0, 28)},
-                        LeftElbow = {r = Vector3.new(0, 0, -28)}
+                    local reachPose = {
+                        RightShoulder = {r = Vector3.new(48, 0, -78)},
+                        RightElbow = {r = Vector3.new(0, 0, -82)},
+                        RightWrist = {r = Vector3.new(0, 0, -14)},
+                        LeftShoulder = {r = Vector3.new(18, 0, 32)},
+                        LeftElbow = {r = Vector3.new(0, 0, 35)}
                     }
-                    frames(7, function(frame, alpha)
-                        local data = {}
-                        for key, goal in pairs(handReach) do data[key] = {r = goal.r * alpha} end
-                        setPose(data)
-                        local p = root.Position + root.CFrame.LookVector * (1.2 + alpha * 0.7)
-                        local camPos = p + Vector3.new(2.0, 1.4, 2.6)
-                        deleteCamera.CFrame = CFrame.lookAt(camPos, occupantRoot.Position + Vector3.new(0, 1, 0))
+                    frames(8, function(frame, alpha)
+                        local pose = {}
+                        for key, goal in pairs(reachPose) do pose[key] = {r = goal.r * alpha} end
+                        setPose(pose)
+                        local camPos = root.Position + sideDirection * 2.5 + Vector3.new(0, 2.2, 4.0)
+                        deleteCamera.CFrame = CFrame.lookAt(camPos, occupantRoot.Position + Vector3.new(0, 1.0, 0))
                     end)
+
                     local pullFrom = occupant:GetPivot()
-                    frames(18, function(frame, alpha)
+                    local pullEnd = CFrame.lookAt(
+                        pullFrom.Position + sideDirection * 4.8 + Vector3.new(0, 0.25, 0),
+                        pullFrom.Position + sideDirection * 6.0 + Vector3.new(0, 0.25, 0)
+                    )
+                    local uprightRotation = pullEnd.Rotation
+                    frames(22, function(frame, alpha)
                         local smooth = alpha * alpha * (3 - 2 * alpha)
                         local pos = pullFrom.Position:Lerp(pullEnd.Position, smooth)
-                        local rot = pullFrom.Rotation:Lerp(pullEnd.Rotation, smooth)
+                        local rot = pullFrom.Rotation:Lerp(uprightRotation, smooth)
                         occupant:PivotTo(CFrame.new(pos) * rot)
                         if armJoint and armJoint.Parent then
                             armJoint.C0 = armBase * CFrame.Angles(
-                                math.rad(-48 - 16 * alpha), 0, math.rad(-32 + 18 * alpha))
+                                math.rad(-52 - 18 * alpha), 0, math.rad(-36 + 20 * alpha))
                         end
-                        local camPos = root.Position + Vector3.new(2.1, 1.25, 2.4)
+                        local camPos = root.Position + sideDirection * 2.8 + Vector3.new(0, 2.0, 3.4)
                         deleteCamera.CFrame = CFrame.lookAt(camPos, occupantRoot.Position + Vector3.new(0, 1.0, 0))
-                        deleteCamera.FieldOfView = 62
+                        deleteCamera.FieldOfView = 58
                     end)
                     occupant:PivotTo(pullEnd)
-                    dustBurst(occupantRoot.Position, 8)
+                    if armJoint and armJoint.Parent then armJoint.C0 = armBase end
                     task.wait(FRAME * 3)
-
-                    -- Release the arm, then the stored clone gives its small
-                    -- wave before the established non-graphic dissolve.
-                    if armJoint and armJoint.Parent then
-                        frames(6, function(frame, alpha)
-                            armJoint.C0 = armBase * CFrame.Angles(math.rad(-64 + 64 * alpha), 0,
-                                math.rad(-14 + 14 * alpha))
-                        end)
-                    end
-                    local waveJoint, waveBase
-                    for _, joint in ipairs(occupant:GetDescendants()) do
-                        if joint:IsA("Motor6D") and
-                            (joint.Name == "RightShoulder" or joint.Name == "Right Shoulder") then
-                            waveJoint, waveBase = joint, joint.C0
-                            break
-                        end
-                    end
-                    closeShot(occupantRoot.Position + Vector3.new(2.2, 1.6, 2.7),
-                        occupantRoot.Position + Vector3.new(0, 1.1, 0), 34)
-                    if waveJoint then
-                        frames(18, function(frame)
-                            local phase = math.floor((frame - 1) / 3) % 2 == 0 and -1 or 1
-                            waveJoint.C0 = waveBase * CFrame.Angles(math.rad(-62), 0, math.rad(phase * 28))
-                        end)
-                        waveJoint.C0 = waveBase
-                    end
                     animateDissolve(occupant, occupantRoot.Position)
                     occupant:Destroy()
                 end
 
-                -- Final close-up: frame-step the fallen shell breaking into
-                -- small pieces, keeping the camera on the action.
-                local finishFrom = CFrame.lookAt(
-                    shellCenter + sideDirection * 3.0 + Vector3.new(0, 1.3, 2.2),
-                    shellCenter + sideDirection * 1.0 + Vector3.new(0, 0.8, 0))
-                local finishTo = CFrame.lookAt(
-                    shellCenter + sideDirection * 4.2 + Vector3.new(0, 1.0, 1.4),
-                    shellCenter + sideDirection * 1.8 + Vector3.new(0, 0.5, 0))
-                local looseParts = {}
-                for _, part in ipairs(shellModel:GetDescendants()) do
-                    if part:IsA("BasePart") then
-                        looseParts[#looseParts + 1] = {
-                            part = part,
-                            cf = part.CFrame,
-                            size = part.Size,
-                            transparency = part.Transparency,
-                            offset = part.Position - shellModel:GetPivot().Position
-                        }
-                    end
-                end
-                frames(12, function(frame, alpha)
-                    local pos = finishFrom.Position:Lerp(finishTo.Position, alpha)
-                    local look = finishFrom.LookVector:Lerp(finishTo.LookVector, alpha).Unit
-                    deleteCamera.CFrame = CFrame.lookAt(pos, pos + look)
-                    deleteCamera.FieldOfView = 62 + alpha * 4
-                    for _, item in ipairs(looseParts) do
-                        if item.part.Parent then
-                            item.part.CFrame = item.cf + item.offset.Unit * (2.0 * alpha)
-                            item.part.Size = item.size * (1 - 0.7 * alpha)
-                            item.part.Transparency = item.transparency + (1 - item.transparency) * alpha
-                        end
-                    end
-                end)
-                task.wait(FRAME * 2)
+                -- Let the burning wreck remain visible briefly, then clear it.
+                closeShot(
+                    shellCenter + sideDirection * 8.0 + Vector3.new(0, 3.2, 5.5),
+                    shellCenter + sideDirection * 3.0 + Vector3.new(0, 1.0, 0),
+                    58
+                )
+                task.wait(0.65)
                 shellModel:Destroy()
-                if occupant and occupant.Parent then occupant:Destroy() end
+                if blackoutGui and blackoutGui.Parent then blackoutGui:Destroy() end
                 for name, joint in pairs(joints) do
                     if joint.Parent and bases[name] then joint.C0 = bases[name] end
                 end
