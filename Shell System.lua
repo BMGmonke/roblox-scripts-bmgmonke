@@ -624,7 +624,10 @@ local function makeTool(name, color)
                 if shellLocalOccupant and occupant and occupant.Parent then
                     occupant:PivotTo(fallenCF*shellLocalOccupant)
                 end
-                dustBurst(cameraFocus+Vector3.new(0,0.35,0),28)
+                local impactPoint=tipPivot.Position+Vector3.new(0,0.18,0)
+                dustBurst(impactPoint,18)
+                dustBurst(impactPoint+forwardDirection*2.0,10)
+                dustBurst(impactPoint-forwardDirection*2.0,10)
                 task.wait(0.12)
 
                 -- 05 / FIRE AND SMOKE: only starts once the machine has fully landed.
@@ -752,7 +755,7 @@ local function makeTool(name, color)
                     cameraAt(r[5],r[6],r[7],0,2.0,0,r[8])
                     if i==10 then
                         local blast=Instance.new("Explosion")
-                        blast.Position=cameraFocus+Vector3.new(0,1.5,0)
+                        blast.Position=cameraFocus+Vector3.new(0,0.8,0)
                         blast.BlastRadius=8
                         blast.BlastPressure=0
                         blast.DestroyJointRadiusPercent=0
