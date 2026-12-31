@@ -51,8 +51,14 @@ local function getGroundCFrame()
     params.FilterDescendantsInstances = {char, shellFolder}
     local result = Workspace:Raycast(origin, Vector3.new(0, -80, 0), params)
     local position = result and result.Position or (root.Position + root.CFrame.LookVector * 9)
-    -- The shell opening is local -Z; face it toward the player who built it.
-    return CFrame.lookAt(position + Vector3.new(0, 0.1, 0), root.Position)
+    -- Keep the shell perfectly upright: use the builder's horizontal direction only.
+    local flatTarget = Vector3.new(root.Position.X, position.Y + 0.1, root.Position.Z)
+    local shellPosition = position + Vector3.new(0, 0.1, 0)
+    if (flatTarget - shellPosition).Magnitude < 0.01 then
+        flatTarget = shellPosition + Vector3.new(0, 0, -1)
+    end
+    -- The opening is local -Z and faces the builder without pitching the pod.
+    return CFrame.lookAt(shellPosition, flatTarget, Vector3.yAxis)
 end
 
 local function makePart(parent, name, size, cf, color, material, transparency)
@@ -138,7 +144,9 @@ local function shellStandingPivot(character, cf)
     local centerOffsetY = boundsCF.Position.Y - pivot.Position.Y
     local footTop = 0.755
     local pivotY = footTop + 0.06 - centerOffsetY + boundsSize.Y / 2
-    return cf * CFrame.new(0, pivotY, 0)
+    -- Put the whole character inside the pod, behind the front glass, facing out.
+    -- Multiplying by cf also gives the character the shell's exact upright yaw.
+    return cf * CFrame.new(0, pivotY, -0.35)
 end
 
 local function buildShell(kind, cf)
@@ -349,6 +357,7 @@ local function transferTo(sourceShell, destination)
         destination.occupantHumanoid = nil
     end
 
+    -- Compute the destination's interior transform before the body transfer.
     local destinationPivot = shellStandingPivot(character, destination.cf)
     camera.CameraType = Enum.CameraType.Scriptable
     local target = destination.model.PrimaryPart
