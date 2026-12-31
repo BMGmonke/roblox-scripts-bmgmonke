@@ -465,21 +465,26 @@ local function makeTool(name, color)
                 end
 
                 -- 01 / APPROACH: 18 authored positions, ending at a fixed mark beside the pod.
+                -- Each row is {travel distance, leg swing, right knee, left knee}.
                 local walk = {
-                    0.035,0.11,0.22,0.36,0.52,0.70,0.91,1.13,1.36,
-                    1.60,1.84,2.08,2.31,2.53,2.74,2.94,3.10,3.20
+                    {0.035,-8,0,0},{0.11,-16,0,10},{0.22,-23,0,24},
+                    {0.36,-18,0,16},{0.52,-5,0,4},{0.70,12,8,0},
+                    {0.91,22,22,0},{1.13,20,18,0},{1.36,8,4,0},
+                    {1.60,-10,0,6},{1.84,-22,0,22},{2.08,-20,0,18},
+                    {2.31,-8,0,6},{2.53,10,6,0},{2.74,20,18,0},
+                    {2.94,18,14,0},{3.10,7,4,0},{3.20,0,0,0}
                 }
-                for i,travel in ipairs(walk) do
-                    local alpha=travel/3.20
+                for _,row in ipairs(walk) do
+                    local alpha=row[1]/3.20
                     local p=startPosition:Lerp(stagingPosition,alpha)
-                    local gait=math.sin((i/#walk)*math.pi*4)
+                    local swing=row[2]
                     setPose({
-                        RightHip={r=Vector3.new(-gait*22,0,0)},
-                        LeftHip={r=Vector3.new(gait*22,0,0)},
-                        RightKnee={r=Vector3.new(math.max(0,gait)*26,0,0)},
-                        LeftKnee={r=Vector3.new(math.max(0,-gait)*26,0,0)},
-                        RightShoulder={r=Vector3.new(gait*14,0,0)},
-                        LeftShoulder={r=Vector3.new(-gait*14,0,0)},
+                        RightHip={r=Vector3.new(-swing,0,0)},
+                        LeftHip={r=Vector3.new(swing,0,0)},
+                        RightKnee={r=Vector3.new(row[3],0,0)},
+                        LeftKnee={r=Vector3.new(row[4],0,0)},
+                        RightShoulder={r=Vector3.new(swing*0.6,0,0)},
+                        LeftShoulder={r=Vector3.new(-swing*0.6,0,0)},
                         Waist={r=Vector3.new(2,0,0)}
                     })
                     char:PivotTo(CFrame.new(p)*CFrame.lookAt(p,shellCenter+Vector3.new(0,2.4,0)).Rotation)
@@ -600,7 +605,7 @@ local function makeTool(name, color)
                         occupant:PivotTo(shellTransform*shellStart*shellLocalOccupant)
                     end
                     char:PivotTo(CFrame.new(fallPlayerOrigin.Position+sideDirection*r[2])*fallPlayerOrigin.Rotation)
-                    local recoil=math.clamp(r[1]/70,0,1)
+                    local recoil=r[3]
                     setPose({
                         RightShoulder={r=Vector3.new(18+recoil*20,0,60)},
                         LeftShoulder={r=Vector3.new(12+recoil*24,0,-60)},
@@ -790,20 +795,18 @@ local function makeTool(name, color)
 
                 -- 09 / RETURN: circle around the safe side of the wreck, then approach the occupant.
                 local returnOrigin=char:GetPivot()
-                local function returnWalk(fromPosition,toPosition,count,faceDirection)
+                local function returnWalk(fromPosition,toPosition,rows,faceDirection)
                     local flatFace=Vector3.new(faceDirection.X,0,faceDirection.Z).Unit
-                    for i=1,count do
-                        local alpha=i/count
-                        local smooth=alpha*alpha*(3-2*alpha)
-                        local p=fromPosition:Lerp(toPosition,smooth)
-                        local gait=math.sin(alpha*math.pi*3)
+                    for _,row in ipairs(rows) do
+                        local p=fromPosition:Lerp(toPosition,row[1])
+                        local swing=row[2]
                         setPose({
-                            RightShoulder={r=Vector3.new(gait*12,0,0)},
-                            LeftShoulder={r=Vector3.new(-gait*12,0,0)},
-                            RightHip={r=Vector3.new(-gait*18,0,0)},
-                            LeftHip={r=Vector3.new(gait*18,0,0)},
-                            RightKnee={r=Vector3.new(math.max(0,gait)*20,0,0)},
-                            LeftKnee={r=Vector3.new(math.max(0,-gait)*20,0,0)},
+                            RightShoulder={r=Vector3.new(swing*0.6,0,0)},
+                            LeftShoulder={r=Vector3.new(-swing*0.6,0,0)},
+                            RightHip={r=Vector3.new(-swing,0,0)},
+                            LeftHip={r=Vector3.new(swing,0,0)},
+                            RightKnee={r=Vector3.new(row[3],0,0)},
+                            LeftKnee={r=Vector3.new(row[4],0,0)},
                             Waist={r=Vector3.new(2,0,0)}
                         })
                         char:PivotTo(CFrame.new(p)*CFrame.lookAt(p,p+flatFace).Rotation)
@@ -819,13 +822,33 @@ local function makeTool(name, color)
                     routeWaypoint=Vector3.new(routeWaypoint.X,returnOrigin.Position.Y,routeWaypoint.Z)
                     local rescueXZ=occupantRoot.Position+forwardDirection*5.1
                     local rescueTarget=Vector3.new(rescueXZ.X,returnOrigin.Position.Y,rescueXZ.Z)
-                    returnWalk(returnOrigin.Position,routeWaypoint,10,forwardDirection)
-                    returnWalk(routeWaypoint,rescueTarget,22,-sideDirection)
+                    local firstRouteRows={
+                        {0.00,0,0,0},{0.08,12,0,8},{0.22,20,0,18},{0.38,14,0,12},
+                        {0.52,0,0,0},{0.66,-12,8,0},{0.80,-18,16,0},{0.91,-10,8,0},
+                        {0.97,0,0,0},{1.00,0,0,0}
+                    }
+                    local secondRouteRows={
+                        {0.000,0,0,0},{0.015,10,0,6},{0.040,18,0,14},{0.080,22,0,20},
+                        {0.130,18,0,16},{0.190,8,0,6},{0.260,-8,6,0},{0.340,-18,14,0},
+                        {0.420,-22,20,0},{0.500,-18,16,0},{0.580,-8,6,0},{0.660,8,0,6},
+                        {0.730,18,0,14},{0.800,22,0,20},{0.860,16,0,14},{0.910,6,0,4},
+                        {0.950,-8,6,0},{0.975,-16,12,0},{0.990,-10,8,0},{0.995,0,0,0},
+                        {0.998,0,0,0},{1.000,0,0,0}
+                    }
+                    returnWalk(returnOrigin.Position,routeWaypoint,firstRouteRows,forwardDirection)
+                    returnWalk(routeWaypoint,rescueTarget,secondRouteRows,-sideDirection)
                     char:PivotTo(CFrame.new(rescueTarget)*CFrame.lookAt(
                         rescueTarget,rescueTarget-forwardDirection
                     ).Rotation)
                 else
-                    returnWalk(returnOrigin.Position,stagingPosition,18,-sideDirection)
+                    local returnRows={
+                        {0.00,0,0,0},{0.03,10,0,6},{0.08,18,0,14},{0.15,22,0,20},
+                        {0.23,18,0,16},{0.32,8,0,6},{0.41,-8,6,0},{0.50,-18,14,0},
+                        {0.59,-22,20,0},{0.68,-18,16,0},{0.77,-8,6,0},{0.84,8,0,6},
+                        {0.90,18,0,14},{0.95,22,0,20},{0.98,14,0,12},{0.995,6,0,4},
+                        {1.00,0,0,0},{1.00,0,0,0}
+                    }
+                    returnWalk(returnOrigin.Position,stagingPosition,returnRows,-sideDirection)
                 end
                 root.AssemblyLinearVelocity=Vector3.zero
                 root.AssemblyAngularVelocity=Vector3.zero
