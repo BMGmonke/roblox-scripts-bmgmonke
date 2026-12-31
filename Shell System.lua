@@ -776,22 +776,47 @@ local function makeTool(name, color)
                 end)
                 blackoutGui:Destroy()
 
-                -- 09 / RETURN: a cautious walk back toward the wreck, eyes and torso kept on the occupant.
+                -- 09 / RETURN: circle around the safe side of the wreck, then approach the occupant.
                 local returnOrigin=char:GetPivot()
-                local returnRows={-0.16,-0.38,-0.66,-1.00,-1.38,-1.80,-2.24,-2.70,-3.16,-3.62,-4.08,-4.50,-4.86,-5.16,-5.40,-5.56}
-                for i,step in ipairs(returnRows) do
-                    char:PivotTo(CFrame.new(returnOrigin.Position+sideDirection*step)*returnOrigin.Rotation)
-                    posePunch(8,-18,8,-8,12,-20)
-                    local gait=math.sin((i/#returnRows)*math.pi*3)
-                    setPose({
-                        RightHip={r=Vector3.new(-gait*16,0,0)},
-                        LeftHip={r=Vector3.new(gait*16,0,0)},
-                        RightKnee={r=Vector3.new(math.max(0,gait)*18,0,0)},
-                        LeftKnee={r=Vector3.new(math.max(0,-gait)*18,0,0)}
-                    })
-                    cameraAt(8.8-i*0.12,3.1-i*0.04,6.8-i*0.12,2.0,1.4,0,56)
-                    task.wait(FRAME)
+                local function returnWalk(fromPosition,toPosition,count,faceDirection)
+                    local flatFace=Vector3.new(faceDirection.X,0,faceDirection.Z).Unit
+                    for i=1,count do
+                        local alpha=i/count
+                        local smooth=alpha*alpha*(3-2*alpha)
+                        local p=fromPosition:Lerp(toPosition,smooth)
+                        local gait=math.sin(alpha*math.pi*3)
+                        setPose({
+                            RightShoulder={r=Vector3.new(gait*12,0,0)},
+                            LeftShoulder={r=Vector3.new(-gait*12,0,0)},
+                            RightHip={r=Vector3.new(-gait*18,0,0)},
+                            LeftHip={r=Vector3.new(gait*18,0,0)},
+                            RightKnee={r=Vector3.new(math.max(0,gait)*20,0,0)},
+                            LeftKnee={r=Vector3.new(math.max(0,-gait)*20,0,0)},
+                            Waist={r=Vector3.new(2,0,0)}
+                        })
+                        char:PivotTo(CFrame.new(p)*CFrame.lookAt(p,p+flatFace).Rotation)
+                        local cameraPosition=p-flatFace*7.0+Vector3.new(0,3.0,0)+sideDirection*1.8
+                        deleteCamera.CFrame=CFrame.lookAt(cameraPosition,p+Vector3.new(0,2.0,0))
+                        deleteCamera.FieldOfView=56
+                        task.wait(FRAME)
+                    end
                 end
+                if occupantRoot and occupantRoot.Parent then
+                    -- Go around the end of the fallen case; never walk through its parts or fire.
+                    local routeWaypoint=shellCenter+sideDirection*11.2+forwardDirection*5.5
+                    routeWaypoint=Vector3.new(routeWaypoint.X,returnOrigin.Position.Y,routeWaypoint.Z)
+                    local rescueXZ=occupantRoot.Position+forwardDirection*5.1
+                    local rescueTarget=Vector3.new(rescueXZ.X,returnOrigin.Position.Y,rescueXZ.Z)
+                    returnWalk(returnOrigin.Position,routeWaypoint,10,forwardDirection)
+                    returnWalk(routeWaypoint,rescueTarget,22,-sideDirection)
+                    char:PivotTo(CFrame.new(rescueTarget)*CFrame.lookAt(
+                        rescueTarget,rescueTarget-forwardDirection
+                    ).Rotation)
+                else
+                    returnWalk(returnOrigin.Position,stagingPosition,18,-sideDirection)
+                end
+                root.AssemblyLinearVelocity=Vector3.zero
+                root.AssemblyAngularVelocity=Vector3.zero
                 root.AssemblyLinearVelocity=Vector3.zero
                 root.AssemblyAngularVelocity=Vector3.zero
 
@@ -814,7 +839,11 @@ local function makeTool(name, color)
                         Waist={r=Vector3.new(r[4],0,0)},
                         Neck={r=Vector3.new(-12,0,0)}
                     })
-                    cameraAt(5.8,2.4,4.6,2.0,1.2,0,52)
+                    local rescueCameraPosition=root.Position+forwardDirection*6.2+sideDirection*1.6+Vector3.new(0,3.0,0)
+                    local rescueLook=occupantRoot and occupantRoot.Parent
+                        and occupantRoot.Position+Vector3.new(0,1.0,0) or cameraFocus
+                    deleteCamera.CFrame=CFrame.lookAt(rescueCameraPosition,rescueLook)
+                    deleteCamera.FieldOfView=52
                 end)
 
                 -- 11 / PULL THE CLONE FREE: the parked body slides out through the smoke, then dissolves.
@@ -859,7 +888,7 @@ local function makeTool(name, color)
                         -- as it reaches open ground instead of leaving it sideways.
                         local uprightAlpha=math.clamp((r[1]-0.72)/2.48,0,1)
                         uprightAlpha=uprightAlpha*uprightAlpha*(3-2*uprightAlpha)
-                        local pullPosition=pullStart.Position+sideDirection*r[1]+Vector3.new(0,r[2],0)
+                        local pullPosition=pullStart.Position+forwardDirection*r[1]+Vector3.new(0,r[2],0)
                         local pullPose=pullRotation:Lerp(uprightRotation,uprightAlpha)
                         -- As the body turns upright, solve its lowest corner against the floor.
                         -- This avoids the clone clipping through the ground during extraction.
@@ -887,7 +916,7 @@ local function makeTool(name, color)
                             armJoint.C0=armBase*CFrame.Angles(math.rad(r[3]),0,math.rad(-30))
                         end
                         deleteCamera.CFrame=CFrame.lookAt(
-                            root.Position+sideDirection*4.8+Vector3.new(0,2.2,3.5),
+                            root.Position+forwardDirection*4.8+sideDirection*2.5+Vector3.new(0,2.2,0),
                             occupant:GetPivot().Position+Vector3.new(0,1.0,0)
                         )
                         deleteCamera.FieldOfView=49
@@ -913,7 +942,9 @@ local function makeTool(name, color)
                         Waist={r=Vector3.new(40*alpha,0,0)},
                         Neck={r=Vector3.new(-12*alpha,0,0)}
                     })
-                    cameraAt(8.2,3.4,6.0,0,1.6,0,56)
+                    local standCameraPosition=root.Position+forwardDirection*7.0+Vector3.new(0,3.0,0)
+                    deleteCamera.CFrame=CFrame.lookAt(standCameraPosition,cameraFocus+Vector3.new(0,1.0,0))
+                    deleteCamera.FieldOfView=56
                 end)
                 clearPose()
 
