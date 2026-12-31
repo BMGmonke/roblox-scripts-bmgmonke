@@ -1533,6 +1533,10 @@ function openWheel(sourceShell)
     wheelFrame.Position=UDim2.new(1.35,0,0.5,0)
     wheelFrame.BackgroundTransparency=1
     wheelFrame.Parent=wheelGui
+    local wheelScale=Instance.new("UIScale")
+    wheelScale.Scale=math.max(0.62,math.min(1,camera.ViewportSize.X/620))
+    wheelScale.Parent=wheelFrame
+    local wheelTargetX=camera.ViewportSize.X<700 and 0.64 or 0.77
 
     local heading=Instance.new("TextLabel")
     heading.BackgroundTransparency=1
@@ -1666,7 +1670,7 @@ function openWheel(sourceShell)
     returnButton.Activated:Connect(cancelPendingConsciousness)
 
     TweenService:Create(wheelFrame,TweenInfo.new(0.72,Enum.EasingStyle.Back,Enum.EasingDirection.Out),{
-        Position=UDim2.new(0.77,0,0.5,0)
+        Position=UDim2.new(wheelTargetX,0,0.5,0)
     }):Play()
 end
 -- Re-create the tools after respawn; the active shell body remains client-side.
