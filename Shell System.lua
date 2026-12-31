@@ -310,7 +310,7 @@ local function makeTool(name, color)
                 local occupantRoot = occupant and getRoot(occupant)
 
                 -- Hand-authored frame stepping: 18 updates per second.
-                -- No TweenService animation, spring easing, or engine interpolation.
+                -- No TweenService tracks; each transform is assigned at the authored frame rate.
                 local FPS = 18
                 local FRAME = 1 / FPS
                 local joints, bases = {}, {}
@@ -853,10 +853,29 @@ local function makeTool(name, color)
                         {0.998,0,0,0},{1.000,0,0,0}
                     }
                     returnWalk(returnOrigin.Position,routeWaypoint,firstRouteRows,forwardDirection)
+                    local turnRows={0.16,0.34,0.55,0.78,1.00}
+                    for _,alpha in ipairs(turnRows) do
+                        local facing=forwardDirection:Lerp(-sideDirection,alpha).Unit
+                        char:PivotTo(CFrame.new(routeWaypoint)*CFrame.lookAt(
+                            routeWaypoint,routeWaypoint+facing
+                        ).Rotation)
+                        local turnCamera=routeWaypoint-facing*7.0+Vector3.new(0,3.0,0)+sideDirection*1.8
+                        deleteCamera.CFrame=CFrame.lookAt(turnCamera,routeWaypoint+Vector3.new(0,2.0,0))
+                        deleteCamera.FieldOfView=56
+                        task.wait(FRAME)
+                    end
                     returnWalk(routeWaypoint,rescueTarget,secondRouteRows,-sideDirection)
-                    char:PivotTo(CFrame.new(rescueTarget)*CFrame.lookAt(
-                        rescueTarget,rescueTarget-forwardDirection
-                    ).Rotation)
+                    for _,alpha in ipairs(turnRows) do
+                        local facing=(-sideDirection):Lerp(-forwardDirection,alpha).Unit
+                        char:PivotTo(CFrame.new(rescueTarget)*CFrame.lookAt(
+                            rescueTarget,rescueTarget+facing
+                        ).Rotation)
+                        local turnCamera=rescueTarget-facing*6.5+Vector3.new(0,3.0,0)+sideDirection*1.8
+                        local target=occupantRoot.Position+Vector3.new(0,1.0,0)
+                        deleteCamera.CFrame=CFrame.lookAt(turnCamera,target)
+                        deleteCamera.FieldOfView=54
+                        task.wait(FRAME)
+                    end
                 else
                     local returnRows={
                         {0.00,0,0,0},{0.03,10,0,6},{0.08,18,0,14},{0.15,22,0,20},
