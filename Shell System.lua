@@ -46,7 +46,7 @@ local function getRoot(model)
 end
 
 local function getGroundCFrame()
-    local char = activeBody or getCharacter()
+    local char = getCharacter()
     local root = getRoot(char)
     if not root then return nil end
     local origin = root.Position + root.CFrame.LookVector * 10 + Vector3.new(0, 8, 0)
@@ -55,7 +55,8 @@ local function getGroundCFrame()
     params.FilterDescendantsInstances = {char, shellFolder}
     local result = Workspace:Raycast(origin, Vector3.new(0, -80, 0), params)
     local position = result and result.Position or (root.Position + root.CFrame.LookVector * 9)
-    return CFrame.lookAt(position + Vector3.new(0, 0.1, 0), position + root.CFrame.LookVector)
+    -- The shell opening is local -Z; face it toward the player who built it.
+    return CFrame.lookAt(position + Vector3.new(0, 0.1, 0), root.Position)
 end
 
 local function makePart(parent, name, size, cf, color, material, transparency)
@@ -128,20 +129,40 @@ local function shellLabel(record)
     return ("%s  •  %s"):format(record.kind, state)
 end
 
+local function getShellFit(character)
+    if not character then return 7.2 end
+    local _, bounds = character:GetBoundingBox()
+    return math.max(7.2, bounds.Y + 1.8)
+end
+
+local function shellStandingPivot(character, cf)
+    if not character then return cf * CFrame.new(0, 1.2, 0) end
+    local boundsCF, boundsSize = character:GetBoundingBox()
+    local pivot = character:GetPivot()
+    local centerOffsetY = boundsCF.Position.Y - pivot.Position.Y
+    local footTop = 0.755
+    local pivotY = footTop + 0.06 - centerOffsetY + boundsSize.Y / 2
+    return cf * CFrame.new(0, pivotY, 0)
+end
+
 local function buildShell(kind, cf)
     shellCounter += 1
     local model = Instance.new("Model")
     model.Name = ("Shell_%03d"):format(shellCounter)
     model.Parent = shellFolder
 
+    local builder = getCharacter()
+    local wallHeight = getShellFit(builder)
     local baseCF = cf * CFrame.new(0, 0.15, 0)
     local base = makePart(model, "Base", Vector3.new(6, 0.5, 6), baseCF, Color3.fromRGB(35, 42, 55), Enum.Material.Metal)
     local foot = makePart(model, "Foot", Vector3.new(3.8, 0.35, 3.8), cf * CFrame.new(0, 0.58, 0), Color3.fromRGB(70, 105, 130), Enum.Material.Neon)
-    local back = makePart(model, "Back", Vector3.new(3.6, 7.2, 0.45), cf * CFrame.new(0, 4.15, 1.65), Color3.fromRGB(42, 54, 72), Enum.Material.Metal)
-    local left = makePart(model, "LeftRail", Vector3.new(0.35, 7, 0.35), cf * CFrame.new(-1.9, 4.05, 0), Color3.fromRGB(75, 175, 205), Enum.Material.Neon)
-    local right = makePart(model, "RightRail", Vector3.new(0.35, 7, 0.35), cf * CFrame.new(1.9, 4.05, 0), Color3.fromRGB(75, 175, 205), Enum.Material.Neon)
-    local top = makePart(model, "Top", Vector3.new(4.1, 0.35, 3.8), cf * CFrame.new(0, 7.65, 0), Color3.fromRGB(42, 54, 72), Enum.Material.Metal)
-    local glass = makePart(model, "Glass", Vector3.new(3.55, 6.7, 0.12), cf * CFrame.new(0, 4.05, -1.25), Color3.fromRGB(105, 220, 255), Enum.Material.Glass, 0.72)
+    local wallCenter = 0.755 + wallHeight / 2
+    local topY = 0.755 + wallHeight + 0.18
+    local back = makePart(model, "Back", Vector3.new(3.6, wallHeight, 0.45), cf * CFrame.new(0, wallCenter, 1.65), Color3.fromRGB(42, 54, 72), Enum.Material.Metal)
+    local left = makePart(model, "LeftRail", Vector3.new(0.35, wallHeight, 0.35), cf * CFrame.new(-1.9, wallCenter, 0), Color3.fromRGB(75, 175, 205), Enum.Material.Neon)
+    local right = makePart(model, "RightRail", Vector3.new(0.35, wallHeight, 0.35), cf * CFrame.new(1.9, wallCenter, 0), Color3.fromRGB(75, 175, 205), Enum.Material.Neon)
+    local top = makePart(model, "Top", Vector3.new(4.1, 0.35, 3.8), cf * CFrame.new(0, topY, 0), Color3.fromRGB(42, 54, 72), Enum.Material.Metal)
+    local glass = makePart(model, "Glass", Vector3.new(3.55, wallHeight - 0.5, 0.12), cf * CFrame.new(0, wallCenter, -1.25), Color3.fromRGB(105, 220, 255), Enum.Material.Glass, 0.72)
     glass.CanCollide = false
     local promptPart = makePart(model, "Interaction", Vector3.new(1, 1, 1), cf * CFrame.new(0, 2, -3.1), Color3.new(1, 1, 1), Enum.Material.SmoothPlastic, 1)
     promptPart.CanCollide = false
@@ -187,8 +208,8 @@ local function buildShell(kind, cf)
     if kind == "Full Shell" then
         task.spawn(function()
             task.wait(0.25)
-            local source = activeBody or getCharacter()
-            local occupant = cloneBody(source, cf * CFrame.new(0, 1.2, 0), true)
+            local source = getCharacter()
+            local occupant = cloneBody(source, shellStandingPivot(source, cf), true)
             if occupant and model.Parent then
                 occupant.Parent = model
                 record.occupant = occupant
@@ -221,7 +242,7 @@ local function makeTool(name, color)
     tool.Activated:Connect(function()
         if transferBusy then return end
         if name == "Delete Shell" then
-            local char = activeBody or getCharacter()
+            local char = getCharacter()
             local root = getRoot(char)
             if not root then return end
             local nearest, best = nil, 18
@@ -416,7 +437,7 @@ local function transferTo(sourceShell, destination)
         destination.occupantHumanoid = nil
     end
 
-    local destinationPivot = destination.cf * CFrame.new(0, 1.2, 0)
+    local destinationPivot = shellStandingPivot(character, destination.cf)
     camera.CameraType = Enum.CameraType.Scriptable
     local target = destination.model.PrimaryPart
     if target then
