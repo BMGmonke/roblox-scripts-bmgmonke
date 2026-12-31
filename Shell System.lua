@@ -462,7 +462,7 @@ local function makeTool(name, color)
                     for _, item in ipairs(motes) do if item.part.Parent then item.part:Destroy() end end
                 end
 
-                -- DELETE CINEMATIC V2: rebuilt as a continuous, hand-authored 18fps sequence.
+                -- DELETE CINEMATIC V3: authored frame-by-frame with per-frame floor-contact solving.
                 -- The shell is never cloned; its occupant follows the same rigid transform until pulled free.
                 local sideDirection = shellStart.RightVector
                 local forwardDirection = shellStart.LookVector
@@ -560,38 +560,74 @@ local function makeTool(name, color)
 
                 -- 04 / TOPPLE: accelerate from the hit, pass the balance point, then settle onto the broad side.
                 -- The pivot is the outer bottom edge of the base; the base itself therefore lands on the floor.
+                -- Rotate around the lower outer edge, then solve the lowest world-space
+                -- corner of every machine part on every authored frame. This keeps the
+                -- entire case above the floor instead of relying on a guessed pivot height.
                 local tipPivot=shellStart*CFrame.new(-3,-0.25,0)
                 local shellLocalOccupant=nil
                 if occupant and occupant.Parent then
                     shellLocalOccupant=shellStart:ToObjectSpace(occupant:GetPivot())
                 end
+                local shellGeometry={}
+                for _,part in ipairs(shellModel:GetDescendants()) do
+                    if part:IsA("BasePart") and not (occupant and part:IsDescendantOf(occupant)) then
+                        table.insert(shellGeometry,{
+                            localCF=shellStart:ToObjectSpace(part.CFrame),
+                            size=part.Size
+                        })
+                    end
+                end
+                local floorY=shellStart.Position.Y-0.25
+                local function groundedFallTransform(degrees)
+                    local rotation=tipPivot*CFrame.Angles(0,0,math.rad(degrees))*tipPivot:Inverse()
+                    local lowest=math.huge
+                    for _,shape in ipairs(shellGeometry) do
+                        local partCF=rotation*shellStart*shape.localCF
+                        local half=shape.size*0.5
+                        for sx=-1,1,2 do
+                            for sy=-1,1,2 do
+                                for sz=-1,1,2 do
+                                    local corner=partCF:PointToWorldSpace(Vector3.new(
+                                        half.X*sx,half.Y*sy,half.Z*sz
+                                    ))
+                                    if corner.Y<lowest then lowest=corner.Y end
+                                end
+                            end
+                        end
+                    end
+                    local correction=floorY-lowest
+                    return CFrame.new(0,correction,0)*rotation
+                end
                 local fallRows = {
                     {0,0.00,0.00},{1,0.00,0.00},{3,0.01,0.02},{6,0.03,0.05},
                     {10,0.07,0.10},{15,0.13,0.16},{22,0.22,0.23},{30,0.34,0.31},
                     {39,0.48,0.39},{49,0.64,0.48},{59,0.81,0.57},{68,0.98,0.65},
-                    {76,1.12,0.72},{82,1.23,0.77},{87,1.30,0.80},{89,1.34,0.82},
-                    {90,1.36,0.84},{90,1.36,0.84},{90,1.36,0.84},{90,1.36,0.84},
+                    {76,1.12,0.72},{82,1.23,0.77},{87,1.30,0.80},{92,1.34,0.82},
+                    {94,1.36,0.84},{93,1.36,0.84},{91,1.36,0.84},{90,1.36,0.84},
                     {90,1.36,0.84},{90,1.36,0.84}
                 }
                 local fallPlayerOrigin=char:GetPivot()
+                local finalFallTransform
                 playRows(fallRows,function(r,i)
-                    local shellTransform=tipPivot*CFrame.Angles(0,0,math.rad(r[1]))*tipPivot:Inverse()
+                    local shellTransform=groundedFallTransform(r[1])
+                    finalFallTransform=shellTransform
                     shellModel:PivotTo(shellTransform*shellStart)
                     if shellLocalOccupant and occupant and occupant.Parent then
                         occupant:PivotTo(shellTransform*shellStart*shellLocalOccupant)
                     end
                     char:PivotTo(CFrame.new(fallPlayerOrigin.Position+sideDirection*r[2])*fallPlayerOrigin.Rotation)
-                    local camSide=10.8-r[1]/90*3.4
-                    local camHeight=4.9-r[1]/90*3.0
-                    local camDepth=8.0-r[1]/90*3.0
-                    cameraAt(camSide,camHeight,camDepth,0,2.0,0,58-r[1]/90*10)
+                    local progress=math.clamp(r[1]/90,0,1)
+                    local camSide=10.8-progress*3.4
+                    local camHeight=4.9-progress*3.0
+                    local camDepth=8.0-progress*3.0
+                    cameraAt(camSide,camHeight,camDepth,0,2.0,0,58-progress*10)
                 end)
-                local fallenCF=tipPivot*CFrame.Angles(0,0,math.rad(90))*tipPivot:Inverse()*shellStart
+                local fallenCF=finalFallTransform*shellStart
                 shellModel:PivotTo(fallenCF)
                 if shellLocalOccupant and occupant and occupant.Parent then
                     occupant:PivotTo(fallenCF*shellLocalOccupant)
                 end
-                dustBurst(shellCenter+sideDirection*2.8+Vector3.new(0,0.25,0),24)
+                dustBurst(shellModel:GetPivot().Position+Vector3.new(0,0.35,0),28)
                 task.wait(0.12)
 
                 -- 05 / FIRE AND SMOKE: only starts once the machine has fully landed.
