@@ -466,6 +466,28 @@ local function makeTool(name, color)
                 -- composition and character pose. Direct 18fps frame stepping; no tweens.
                 local sideDirection = shellStart.RightVector
                 local forwardDirection = shellStart.LookVector
+                local startPivot = char:GetPivot()
+                local sideSpot = shellCenter + sideDirection * 7.2
+                local stagingPosition = Vector3.new(sideSpot.X, root.Position.Y, sideSpot.Z)
+                local stagingCF = CFrame.lookAt(stagingPosition, shellCenter + Vector3.new(0,2.6,0))
+                local approachCameraStart = startPivot.Position + Vector3.new(0,3.2,8)
+                local approachTarget = shellCenter + Vector3.new(0,2.4,0)
+                -- The player walks into position instead of appearing beside the pod.
+                for step=1,20 do
+                    local alpha=step/20
+                    local eased=alpha*alpha*(3-2*alpha)
+                    local position=startPivot.Position:Lerp(stagingPosition,eased)
+                    local facing=CFrame.lookAt(position, shellCenter+Vector3.new(0,2.4,0)).Rotation
+                    char:PivotTo(CFrame.new(position)*facing)
+                    local cameraPosition=position+Vector3.new(0,3.0,7.0)
+                    deleteCamera.CFrame=CFrame.lookAt(cameraPosition,approachTarget)
+                    deleteCamera.FieldOfView=58-(alpha*5)
+                    task.wait(FRAME)
+                end
+                char:PivotTo(stagingCF)
+                root.AssemblyLinearVelocity=Vector3.zero
+                root.AssemblyAngularVelocity=Vector3.zero
+                local strikeForward=stagingCF.LookVector
                 local function frameTrack(track, apply)
                     for frameIndex, frameData in ipairs(track) do
                         apply(frameData, frameIndex)
@@ -528,10 +550,14 @@ local function makeTool(name, color)
                     {48,-20,12,-2,-8,-12, 5.6,2.9,4.8, 0,2.8,0,48},
                     {24,-34,6,1,-2,-17, 6.4,3.2,5.5, 0,2.8,0,51}
                 }
-                frameTrack(punchTrack,function(p)
+                local punchBody={0,0,0.02,0.05,0.1,0.18,0.3,0.44,0.58,0.72,0.82,0.66,0.38,0.12}
+                frameTrack(punchTrack,function(p,i)
                     setDeletePose(p[1],p[2],p[3],p[4],p[5],p[6])
-                    char:PivotTo(char:GetPivot()+sideDirection*(p[1]>85 and 0.12 or 0))
-                    aimCamera(Vector3.new(p[7],p[8],p[9]),Vector3.new(p[10],p[11],p[12]),p[13])
+                    -- Shoulder winds back, torso drives forward, then the player recoils.
+                    local pivot=char:GetPivot()
+                    char:PivotTo(CFrame.new(pivot.Position+strikeForward*punchBody[i])*pivot.Rotation)
+                    local cameraShake = (i>=9 and i<=11) and Vector3.new((i%2==0) and 0.12 or -0.12,0.06,0) or Vector3.zero
+                    aimCamera(Vector3.new(p[7],p[8],p[9])+cameraShake,Vector3.new(p[10],p[11],p[12]),p[13])
                 end)
                 dustBurst(shellCenter+Vector3.new(0,1.2,0),22)
                 task.wait(0.12)
@@ -563,11 +589,14 @@ local function makeTool(name, color)
                     {90,1.56, 10.3,4.2,8.1, 0,2.3,0,58},
                     {90,1.56, 10.3,4.2,8.1, 0,2.3,0,58}
                 }
-                frameTrack(fallTrack,function(f)
+                frameTrack(fallTrack,function(f,i)
                     local transform=tipPivot*CFrame.Angles(0,0,-math.rad(f[1]))*tipPivot:Inverse()
                     shellModel:PivotTo(transform*shellStart)
                     char:PivotTo(char:GetPivot()+sideDirection*f[2])
-                    aimCamera(Vector3.new(f[3],f[4],f[5]),Vector3.new(f[6],f[7],f[8]),f[9])
+                    -- Camera arcs around the falling pod instead of staying on a rail.
+                    local orbit = math.sin(i/20*math.pi)*0.85
+                    local cameraOffset=Vector3.new(f[3]+orbit,f[4],f[5]-orbit*0.45)
+                    aimCamera(cameraOffset,Vector3.new(f[6],f[7],f[8]),f[9])
                 end)
                 shellModel:PivotTo(fallenCF)
                 dustBurst(shellCenter+sideDirection*3+Vector3.new(0,0.3,0),28)
@@ -662,7 +691,8 @@ local function makeTool(name, color)
                 }
                 frameTrack(leapTrack,function(p,i)
                     char:PivotTo(CFrame.new(leapStart.Position+sideDirection*p[1]+Vector3.new(0,p[2],0))*leapRotation)
-                    aimCamera(Vector3.new(p[3],p[4],p[5]),Vector3.new(p[6],p[7],p[8]),p[9])
+                    local orbit = i<=9 and (i*0.12) or (1.08-(i-9)*0.035)
+                    aimCamera(Vector3.new(p[3]+orbit,p[4]+(i<=9 and 0.15 or 0),p[5]-orbit*0.35),Vector3.new(p[6],p[7],p[8]),p[9])
                     if i==9 then
                         local blast=Instance.new("Explosion")
                         blast.Position=shellCenter+sideDirection*3+Vector3.new(0,2,0)
