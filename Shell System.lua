@@ -269,7 +269,19 @@ local function makeTool(name, color)
                 local savedCameraFOV = deleteCamera.FieldOfView
                 deleteCamera.CameraType = Enum.CameraType.Scriptable
 
+                -- Kill any open viewport previews before the real shell animation.
+                -- Those previews are intentional model clones inside a ViewportFrame;
+                -- leaving the wheel alive makes them look like a second machine.
+                if wheelGui then
+                    wheelGui:Destroy()
+                    wheelGui = nil
+                    wheelFrame = nil
+                    table.clear(wheelItems)
+                end
+
                 local shellModel = nearest.model
+                -- The machine is animated in-place, never cloned for the cinematic.
+                shellModel.Archivable = false
                 local shellStart = shellModel:GetPivot()
                 local shellCenter = shellStart.Position
                 local occupant = nearest.occupant
@@ -491,10 +503,11 @@ local function makeTool(name, color)
                     local cameraOffsets={
                         Vector3.new(0,0,0),Vector3.new(0,0,0),Vector3.new(0.05,0,0),
                         Vector3.new(0.05,0,0),Vector3.new(0.1,0,0),Vector3.new(0.1,0,0),
-                        Vector3.new(0.15,0,0),Vector3.new(0.15,0,0),Vector3.new(0.1,0,0),
-                        Vector3.new(0.05,0,0),Vector3.new(0,0,0),Vector3.new(0,0,0)
+                        Vector3.new(0.15,0,0),Vector3.new(0.15,0,0),Vector3.new(-1.1,-0.6,-1.4),
+                        Vector3.new(-1.1,-0.6,-1.4),Vector3.new(1.0,0.3,1.1),Vector3.new(1.0,0.3,1.1)
                     }
-                    deleteCamera.CFrame=CFrame.lookAt(impactBase+cameraOffsets[i],impactTarget)
+                    local shotTarget = i >= 9 and shellCenter+Vector3.new(0,2.6,0) or impactTarget
+                    deleteCamera.CFrame=CFrame.lookAt(impactBase+cameraOffsets[i],shotTarget)
                 end)
                 char:PivotTo(char:GetPivot()+sideDirection*0.7)
                 dustBurst(shellCenter+Vector3.new(0,1.2,0),18)
@@ -504,11 +517,12 @@ local function makeTool(name, color)
                 local tipPivot=shellStart*CFrame.new(3,-0.25,0)
                 local fallenCF=tipPivot*CFrame.Angles(0,0,-math.rad(90))*tipPivot:Inverse()*shellStart
                 local fallLook=shellCenter+sideDirection*2.5+Vector3.new(0,2,0)
+                -- Side-wide shot, abrupt low-angle insert at impact, then wide landing shot.
                 local fallCameraPositions={
                     Vector3.new(10,4.2,7.5),Vector3.new(10,4.2,7.5),Vector3.new(10.1,4.2,7.5),
                     Vector3.new(10.1,4.2,7.5),Vector3.new(10.2,4.1,7.5),Vector3.new(10.2,4.1,7.5),
-                    Vector3.new(10.3,4.1,7.4),Vector3.new(10.3,4.1,7.4),Vector3.new(10.4,4,7.4),
-                    Vector3.new(10.4,4,7.4),Vector3.new(10.5,4,7.3),Vector3.new(10.5,4,7.3),
+                    Vector3.new(10.3,4.1,7.4),Vector3.new(10.3,4.1,7.4),Vector3.new(5.2,1.1,3.0),
+                    Vector3.new(5.2,1.1,3.0),Vector3.new(5.4,1.2,3.0),Vector3.new(5.6,1.3,3.2),
                     Vector3.new(10.6,4,7.3),Vector3.new(10.6,4,7.3),Vector3.new(10.7,4,7.2),
                     Vector3.new(10.7,4,7.2),Vector3.new(10.8,4,7.2),Vector3.new(10.8,4,7.2)
                 }
@@ -574,13 +588,14 @@ local function makeTool(name, color)
                 local leapStart=char:GetPivot()
                 local leapRotation=leapStart.Rotation
                 local leapCameraTarget=shellCenter+sideDirection*2+Vector3.new(0,2,0)
+                -- Tight tracking angle, then a hard cut to a wider blast-reveal angle.
                 local leapCameraPositions={
                     Vector3.new(4.5,3,6),Vector3.new(4.5,3,6),Vector3.new(4.6,3.05,6),
                     Vector3.new(4.6,3.05,6),Vector3.new(4.7,3.1,6),Vector3.new(4.7,3.1,6),
                     Vector3.new(4.8,3.1,6),Vector3.new(4.8,3.1,6),Vector3.new(4.9,3.1,6),
-                    Vector3.new(5,3.1,6),Vector3.new(5,3.1,6),Vector3.new(5.1,3.1,6),
-                    Vector3.new(5.1,3.1,6),Vector3.new(5.2,3.1,6),Vector3.new(5.2,3.1,6),
-                    Vector3.new(5.3,3.1,6),Vector3.new(5.3,3.1,6),Vector3.new(5.4,3.1,6)
+                    Vector3.new(8.5,4.5,10),Vector3.new(8.5,4.5,10),Vector3.new(8.6,4.5,10),
+                    Vector3.new(8.6,4.5,10),Vector3.new(8.7,4.6,10),Vector3.new(8.7,4.6,10),
+                    Vector3.new(8.8,4.6,10),Vector3.new(8.8,4.6,10),Vector3.new(8.9,4.6,10)
                 }
                 local leapX={0.18,0.38,0.62,0.88,1.16,1.46,1.78,2.1,2.42,2.74,3.06,3.36,3.64,3.9,4.12,4.32,4.5,4.65}
                 local leapY={0.12,0.38,0.72,1.08,1.42,1.72,1.96,2.1,2.14,2.08,1.92,1.66,1.34,1.0,0.68,0.4,0.18,0.04}
