@@ -1800,6 +1800,7 @@ function openWheel(sourceShell)
     TweenService:Create(wheelFrame,TweenInfo.new(0.72,Enum.EasingStyle.Back,Enum.EasingDirection.Out),{
         Position=UDim2.new(wheelTargetX,0,0.5,0)
     }):Play()
+end
 -- Re-create the tools after respawn; the active shell body remains client-side.
 local function giveTools()
     makeTool("Full Shell", Color3.fromRGB(70, 180, 220))
