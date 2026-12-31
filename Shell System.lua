@@ -297,6 +297,7 @@ local function makeTool(name, color)
                 shellModel.Archivable = false
                 local shellStart = shellModel:GetPivot()
                 local shellCenter = shellStart.Position
+                local cameraFocus = shellCenter
                 local occupant = nearest.occupant
                 local occupantHumanoid = occupant and occupant:FindFirstChildOfClass("Humanoid")
                 local occupantRoot = occupant and getRoot(occupant)
@@ -473,8 +474,8 @@ local function makeTool(name, color)
                 local stagingRotation = CFrame.lookAt(stagingPosition, shellCenter + Vector3.new(0,2.4,0)).Rotation
                 local stagingPivot = CFrame.new(stagingPosition) * stagingRotation
                 local function cameraAt(side, height, depth, targetSide, targetHeight, targetDepth, fov)
-                    local pos = shellCenter + sideDirection*side + Vector3.new(0,height,0) + forwardDirection*depth
-                    local target = shellCenter + sideDirection*targetSide + Vector3.new(0,targetHeight,0) + forwardDirection*targetDepth
+                    local pos = cameraFocus + sideDirection*side + Vector3.new(0,height,0) + forwardDirection*depth
+                    local target = cameraFocus + sideDirection*targetSide + Vector3.new(0,targetHeight,0) + forwardDirection*targetDepth
                     deleteCamera.CFrame = CFrame.lookAt(pos,target)
                     deleteCamera.FieldOfView = fov
                 end
@@ -612,6 +613,8 @@ local function makeTool(name, color)
                     local shellTransform=groundedFallTransform(r[1])
                     finalFallTransform=shellTransform
                     shellModel:PivotTo(shellTransform*shellStart)
+                    local currentBoundsCF=shellModel:GetBoundingBox()
+                    cameraFocus=currentBoundsCF.Position
                     if shellLocalOccupant and occupant and occupant.Parent then
                         occupant:PivotTo(shellTransform*shellStart*shellLocalOccupant)
                     end
@@ -624,10 +627,11 @@ local function makeTool(name, color)
                 end)
                 local fallenCF=finalFallTransform*shellStart
                 shellModel:PivotTo(fallenCF)
+                cameraFocus=shellModel:GetBoundingBox().Position
                 if shellLocalOccupant and occupant and occupant.Parent then
                     occupant:PivotTo(fallenCF*shellLocalOccupant)
                 end
-                dustBurst(shellModel:GetPivot().Position+Vector3.new(0,0.35,0),28)
+                dustBurst(cameraFocus+Vector3.new(0,0.35,0),28)
                 task.wait(0.12)
 
                 -- 05 / FIRE AND SMOKE: only starts once the machine has fully landed.
@@ -730,7 +734,7 @@ local function makeTool(name, color)
                     cameraAt(r[5],r[6],r[7],0,2.0,0,r[8])
                     if i==10 then
                         local blast=Instance.new("Explosion")
-                        blast.Position=shellCenter+sideDirection*2.8+Vector3.new(0,1.8,0)
+                        blast.Position=cameraFocus+Vector3.new(0,1.5,0)
                         blast.BlastRadius=8
                         blast.BlastPressure=0
                         blast.DestroyJointRadiusPercent=0
@@ -853,8 +857,8 @@ local function makeTool(name, color)
 
                 -- Let the burning wreck remain visible briefly, then clear it.
                 closeShot(
-                    shellCenter + sideDirection * 8.0 + Vector3.new(0, 3.2, 5.5),
-                    shellCenter + sideDirection * 3.0 + Vector3.new(0, 1.0, 0),
+                    cameraFocus + sideDirection * 8.0 + Vector3.new(0, 3.2, 5.5),
+                    cameraFocus + sideDirection * 3.0 + Vector3.new(0, 1.0, 0),
                     58
                 )
                 task.wait(0.65)
