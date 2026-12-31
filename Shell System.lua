@@ -1363,34 +1363,51 @@ function openWheel(sourceShell)
     end
     local entry=shellStandingPivot(character,sourceShell.cf)
     local echo=nil
+
+    -- First interaction only stages the player. The actual jump is a separate
+    -- Roblox jump-button action, which is what starts the flight sequence.
+    local setupGui=Instance.new("ScreenGui")
+    setupGui.Name="SXB_JumpToFly"
+    setupGui.ResetOnSpawn=false
+    setupGui.IgnoreGuiInset=true
+    setupGui.Parent=playerGui
+    local setupButton=Instance.new("TextButton")
+    setupButton.Name="JumpToFly"
+    setupButton.AnchorPoint=Vector2.new(0.5,0.5)
+    setupButton.Position=UDim2.fromScale(0.5,0.82)
+    setupButton.Size=UDim2.fromOffset(230,58)
+    setupButton.BackgroundColor3=Color3.fromRGB(20,105,145)
+    setupButton.BorderSizePixel=0
+    setupButton.Font=Enum.Font.GothamBold
+    setupButton.Text="JUMP TO FLY"
+    setupButton.TextColor3=Color3.new(1,1,1)
+    setupButton.TextSize=20
+    setupButton.Parent=setupGui
+    local setupCorner=Instance.new("UICorner")
+    setupCorner.CornerRadius=UDim.new(0,12)
+    setupCorner.Parent=setupButton
+
+    setupButton.Activated:Wait()
+    setupGui:Destroy()
+    humanoid.WalkSpeed=0
+    humanoid.JumpPower=0
+    humanoid.JumpHeight=0
+    humanoid.AutoRotate=false
+    root.Anchored=true
+    camera.CameraType=Enum.CameraType.Scriptable
+    camera.FieldOfView=58
+    character:PivotTo(entry)
+    local face=entry.LookVector
+    local stagedPos=entry.Position
+    camera.CFrame=CFrame.lookAt(
+        stagedPos-face*7+Vector3.new(0,3.1,0),
+        stagedPos+face*2+Vector3.new(0,2.5,0)
+    )
+
+    -- Do not launch on the setup-button click. Wait for the player's real
+    -- jump input; then perform the jump and consciousness separation.
+    UserInputService.JumpRequest:Wait()
     local ok,err=pcall(function()
-        -- Freeze the rig's physics assembly while the scripted walk-in runs.
-        -- Without this, the Humanoid can fight PivotTo and leave the player outside.
-        humanoid.AutoRotate=false
-        root.Anchored=true
-        camera.CameraType=Enum.CameraType.Scriptable
-        camera.FieldOfView=58
-
-        -- Walk the real character through the shell entrance, keeping the camera
-        -- over the shoulder and aimed at the chamber instead of snapping instantly.
-        local from=character:GetPivot()
-        local walkFrames=54
-        for frame=1,walkFrames do
-            local t=frame/walkFrames
-            local eased=t*t*(3-2*t)
-            local pivot=from:Lerp(entry,eased)
-            character:PivotTo(pivot)
-            local p=pivot.Position
-            local focus=p+sourceShell.cf.LookVector*1.1+Vector3.new(0,2.5,0)
-            local camPos=p-sourceShell.cf.LookVector*7+Vector3.new(0,3.1,0)
-            camera.CFrame=CFrame.lookAt(camPos,focus)
-            task.wait(1/60)
-        end
-        character:PivotTo(entry)
-        task.wait(0.12)
-
-        -- A readable crouch/launch beat: dip, spring upward, then settle
-        -- briefly inside the chamber before consciousness separates.
         local jumpFrames=36
         for frame=1,jumpFrames do
             local t=frame/jumpFrames
@@ -1400,8 +1417,8 @@ function openWheel(sourceShell)
             character:PivotTo(pivot)
             local p=pivot.Position
             camera.CFrame=CFrame.lookAt(
-                p-sourceShell.cf.LookVector*(6.5-0.8*math.sin(math.pi*t))+Vector3.new(0,2.8,0),
-                p+Vector3.new(0,1.4,0)
+                p-face*(6.5-0.8*math.sin(math.pi*t))+Vector3.new(0,2.8,0),
+                p+face*1.5+Vector3.new(0,1.4,0)
             )
             camera.FieldOfView=58+5*math.sin(math.pi*t)
             task.wait(1/60)
