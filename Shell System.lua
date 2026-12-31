@@ -1063,7 +1063,7 @@ local function makeTool(name, color)
                 for name, joint in pairs(joints) do
                     if joint.Parent and bases[name] then joint.C0 = bases[name] end
                 end
-                if humanoid then
+                if humanoid and humanoid.Parent then
                     humanoid.AutoRotate = oldAutoRotate
                     humanoid.WalkSpeed = oldWalkSpeed
                     humanoid.JumpPower = oldJumpPower
