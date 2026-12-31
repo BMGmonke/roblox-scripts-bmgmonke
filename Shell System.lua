@@ -1200,59 +1200,66 @@ local function makeConsciousnessEcho(source, targetCF)
 end
 
 local function poseConsciousnessEcho(echo, phase, t)
-    -- Motor6D.Transform is authored per joint, so every limb has its own
-    -- follow-through instead of the entire silhouette rotating as one piece.
-    local pulse=math.sin(t*math.pi)
-    local beat=math.sin(t*math.pi*2)
+    -- Per-joint animation with deliberately different timing for each limb.
+    -- R15 rigs get shoulder/elbow/wrist and hip/knee/ankle articulation;
+    -- R6 rigs still get independent arm and leg swing at their available joints.
+    local wave=math.sin(t*math.pi*2)
+    local launch=math.sin(math.clamp(t*1.35,0,1)*math.pi)
     for _,joint in ipairs(echo:GetDescendants()) do
-        if joint:IsA("Motor6D") then
+        if joint:IsA("Motor6D") and joint.Part1 then
             local n=string.lower(joint.Name)
-            local p=joint.Part1 and string.lower(joint.Part1.Name) or ""
-            local side=(string.find(n,"left") or string.find(p,"left")) and -1 or 1
+            local part=string.lower(joint.Part1.Name)
+            local side=(string.find(n,"left") or string.find(part,"left")) and -1 or 1
+            local arm=string.find(n,"shoulder") or string.find(n,"elbow")
+                or string.find(n,"wrist") or string.find(part,"arm") or string.find(part,"hand")
+            local leg=string.find(n,"hip") or string.find(n,"knee")
+                or string.find(n,"ankle") or string.find(part,"leg") or string.find(part,"foot")
+            local segmentPhase=(side*0.43)+(string.find(n,"elbow") and 0.65 or 0)
+                +(string.find(n,"wrist") and 1.05 or 0)
+                +(string.find(n,"knee") and 0.72 or 0)
+                +(string.find(n,"ankle") and 1.18 or 0)
+            local beat=math.sin(t*math.pi*2+segmentPhase)
             local x,y,z=0,0,0
 
             if phase=="rise" then
-                if string.find(n,"shoulder") or string.find(n,"shoulder") then
-                    x=-0.28+beat*0.10
-                    z=side*(0.18+0.08*beat)
-                elseif string.find(n,"elbow") then
-                    x=-0.38+0.08*beat
-                elseif string.find(n,"wrist") then
-                    z=side*0.10*beat
-                elseif string.find(n,"hip") then
-                    x=side*(0.10+0.07*beat)
-                    z=side*0.04
-                elseif string.find(n,"knee") then
-                    x=0.22+0.10*beat
-                elseif string.find(n,"ankle") then
-                    x=-0.08
+                if arm then
+                    x=-0.42+0.13*beat
+                    y=side*(0.08+0.06*beat)
+                    z=side*(0.24+0.12*beat)
+                    if string.find(n,"elbow") then x=x-0.48 end
+                    if string.find(n,"wrist") then x=x+0.18; z=z+side*0.12 end
+                elseif leg then
+                    x=0.16+0.13*beat
+                    y=side*0.035
+                    z=side*(0.05+0.04*beat)
+                    if string.find(n,"knee") then x=x+0.34 end
+                    if string.find(n,"ankle") then x=x-0.18 end
                 elseif string.find(n,"neck") then
-                    x=-0.06+0.04*beat
-                    z=0.04*beat
+                    x=-0.10+0.045*beat
+                    z=0.035*beat
                 elseif string.find(n,"waist") or string.find(n,"root") then
-                    x=0.04*beat
+                    x=0.045*beat
+                    z=0.025*math.sin(t*math.pi*4)
                 end
             else
-                local launch=pulse
-                if string.find(n,"shoulder") then
-                    x=-0.75*launch+0.16*beat
-                    z=side*(0.62*launch+0.10)
-                elseif string.find(n,"elbow") then
-                    x=0.55+0.28*launch+0.10*beat
-                elseif string.find(n,"wrist") then
-                    z=side*0.18*beat
-                elseif string.find(n,"hip") then
-                    x=0.42*launch+0.10*beat
-                    z=side*0.08
-                elseif string.find(n,"knee") then
-                    x=0.62*launch+0.12*beat
-                elseif string.find(n,"ankle") then
-                    x=-0.22*launch
+                if arm then
+                    x=-0.92*launch+0.20*beat
+                    y=side*(0.12+0.08*beat)
+                    z=side*(0.48*launch+0.12*beat)
+                    if string.find(n,"elbow") then x=x+0.72 end
+                    if string.find(n,"wrist") then x=x+0.20; z=z+side*0.16 end
+                elseif leg then
+                    x=0.48*launch+0.18*beat
+                    y=side*0.055
+                    z=side*(0.10+0.06*beat)
+                    if string.find(n,"knee") then x=x+0.58 end
+                    if string.find(n,"ankle") then x=x-0.28 end
                 elseif string.find(n,"neck") then
-                    x=-0.10+0.12*beat
-                    z=side*0.05*beat
+                    x=-0.12+0.10*beat
+                    z=0.06*beat
                 elseif string.find(n,"waist") or string.find(n,"root") then
-                    x=-0.12*launch+0.04*beat
+                    x=-0.18*launch+0.06*beat
+                    z=0.05*math.sin(t*math.pi*2)
                 end
             end
             joint.Transform=CFrame.Angles(x,y,z)
@@ -1345,7 +1352,7 @@ local function transferTo(sourceShell, destination)
         -- and repositioned every frame, so gravity cannot pull it back down.
         local riseStart=echoStart.Position
         local riseFinish=riseStart+Vector3.new(0,180,0)
-        local riseFrames=48
+        local riseFrames=34
         for frame=1,riseFrames do
             local t=frame/riseFrames
             local eased=t*t*(3-2*t)
@@ -1361,8 +1368,8 @@ local function transferTo(sourceShell, destination)
         end
 
         -- A quiet weightless suspension before the launch.
-        for frame=1,8 do
-            local t=frame/8
+        for frame=1,4 do
+            local t=frame/4
             local pos=riseFinish+transferrerPivot.RightVector*math.sin(t*math.pi*2)*0.55
                 +Vector3.new(0,math.sin(t*math.pi*2)*0.35,0)
             echo:PivotTo(CFrame.new(pos)*echoStart.Rotation*CFrame.Angles(0,math.rad(t*12),math.rad(2)))
@@ -1380,7 +1387,7 @@ local function transferTo(sourceShell, destination)
         local travelDir=travel.Magnitude>0.01 and travel.Unit or destinationPivot.LookVector
         local p1=p0+travelDir*math.max(18,travel.Magnitude*0.34)+Vector3.new(0,24,0)
         local p2=p3-travelDir*math.max(10,travel.Magnitude*0.18)+Vector3.new(0,62,0)
-        local tossFrames=48
+        local tossFrames=40
         for frame=1,tossFrames do
             local t=frame/tossFrames
             local inv=1-t
@@ -1400,8 +1407,8 @@ local function transferTo(sourceShell, destination)
         -- The echo is swallowed by the destination shell before the real body
         -- appears there. Fade the blue silhouette into the chamber.
         echo:PivotTo(destinationPivot)
-        for frame=1,10 do
-            local alpha=frame/10
+        for frame=1,6 do
+            local alpha=frame/6
             for _,part in ipairs(echo:GetDescendants()) do
                 if part:IsA("BasePart") and part.Name~="HumanoidRootPart" then
                     part.Transparency=0.38+0.62*alpha
