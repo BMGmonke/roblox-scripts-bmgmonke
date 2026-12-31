@@ -501,7 +501,7 @@ local function makeTool(name, color)
                     1.60,1.84,2.08,2.31,2.53,2.74,2.94,3.10,3.20
                 }
                 for i,travel in ipairs(walk) do
-                    local alpha=i/#walk
+                    local alpha=travel/3.20
                     local p=startPosition:Lerp(stagingPosition,alpha)
                     char:PivotTo(CFrame.new(p)*CFrame.lookAt(p,shellCenter+Vector3.new(0,2.4,0)).Rotation)
                     cameraAt(8.8-alpha*1.4,3.4-alpha*0.4,7.8-alpha*1.1,0,2.2,0,59-alpha*3)
@@ -560,7 +560,7 @@ local function makeTool(name, color)
 
                 -- 04 / TOPPLE: accelerate from the hit, pass the balance point, then settle onto the broad side.
                 -- The pivot is the outer bottom edge of the base; the base itself therefore lands on the floor.
-                local tipPivot=shellStart*CFrame.new(3,-0.25,0)
+                local tipPivot=shellStart*CFrame.new(-3,-0.25,0)
                 local shellLocalOccupant=nil
                 if occupant and occupant.Parent then
                     shellLocalOccupant=shellStart:ToObjectSpace(occupant:GetPivot())
@@ -575,7 +575,7 @@ local function makeTool(name, color)
                 }
                 local fallPlayerOrigin=char:GetPivot()
                 playRows(fallRows,function(r,i)
-                    local shellTransform=tipPivot*CFrame.Angles(0,0,-math.rad(r[1]))*tipPivot:Inverse()
+                    local shellTransform=tipPivot*CFrame.Angles(0,0,math.rad(r[1]))*tipPivot:Inverse()
                     shellModel:PivotTo(shellTransform*shellStart)
                     if shellLocalOccupant and occupant and occupant.Parent then
                         occupant:PivotTo(shellTransform*shellStart*shellLocalOccupant)
@@ -586,7 +586,7 @@ local function makeTool(name, color)
                     local camDepth=8.0-r[1]/90*3.0
                     cameraAt(camSide,camHeight,camDepth,0,2.0,0,58-r[1]/90*10)
                 end)
-                local fallenCF=tipPivot*CFrame.Angles(0,0,-math.rad(90))*tipPivot:Inverse()*shellStart
+                local fallenCF=tipPivot*CFrame.Angles(0,0,math.rad(90))*tipPivot:Inverse()*shellStart
                 shellModel:PivotTo(fallenCF)
                 if shellLocalOccupant and occupant and occupant.Parent then
                     occupant:PivotTo(fallenCF*shellLocalOccupant)
