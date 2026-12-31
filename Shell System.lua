@@ -262,6 +262,35 @@ local function makeTool(name, color)
                 local oldAutoRotate = humanoid and humanoid.AutoRotate
                 if humanoid then humanoid.AutoRotate = false end
 
+                -- Eight-second cinematic camera sequence: side establishing shot, impact,
+                -- shell turn, pull-out, overhead toss follow, and a low floor-level finish.
+                local deleteCamera = Workspace.CurrentCamera
+                local savedCameraType = deleteCamera.CameraType
+                local savedCameraSubject = deleteCamera.CameraSubject
+                local savedCameraCF = deleteCamera.CFrame
+                deleteCamera.CameraType = Enum.CameraType.Scriptable
+                local shellFocus = nearest.model:GetPivot().Position + Vector3.new(0, 3.2, 0)
+                local function cameraShot(offset, lookAt, duration, style)
+                    local goal = CFrame.lookAt(shellFocus + offset, lookAt or shellFocus)
+                    local tween = TweenService:Create(deleteCamera, TweenInfo.new(duration, style or Enum.EasingStyle.Quad, Enum.EasingDirection.InOut), {
+                        CFrame = goal
+                    })
+                    tween:Play()
+                    tween.Completed:Wait()
+                end
+                local cameraFinished = false
+                task.spawn(function()
+                    cameraShot(Vector3.new(8, 3.5, 10), shellFocus, 0.9)
+                    cameraShot(Vector3.new(4.5, 2.2, 5.5), shellFocus, 0.65, Enum.EasingStyle.Quart)
+                    cameraShot(Vector3.new(-5, 3.2, 6), shellFocus, 0.8)
+                    cameraShot(Vector3.new(-3, 2.1, 4.5), shellFocus + Vector3.new(0, 1, 0), 1.0)
+                    cameraShot(Vector3.new(2, 5.5, 7), shellFocus, 1.0)
+                    cameraShot(Vector3.new(0, 10, 3), shellFocus, 1.15)
+                    cameraShot(Vector3.new(-4, 1.2, 5), shellFocus - Vector3.new(0, 1.5, 0), 1.1)
+                    cameraShot(Vector3.new(0, 2.2, 8), shellFocus, 1.0)
+                    cameraFinished = true
+                end)
+
                 -- Procedural right-arm smash animation (works without an uploaded animation asset).
                 local shoulder
                 for _, joint in ipairs(char:GetDescendants()) do
@@ -420,6 +449,13 @@ local function makeTool(name, color)
                 for i = #shells, 1, -1 do
                     if shells[i] == nearest then table.remove(shells, i) end
                 end
+                -- Keep the final floor-level shot long enough to complete the full 8-second beat.
+                while not cameraFinished do task.wait(0.05) end
+                deleteCamera.CameraType = savedCameraType
+                deleteCamera.CameraSubject = savedCameraSubject
+                if savedCameraType == Enum.CameraType.Scriptable then
+                    deleteCamera.CFrame = savedCameraCF
+                end
                 transferBusy = false
             end
             return
@@ -489,7 +525,8 @@ local function transferTo(sourceShell, destination)
         return
     end
 
-    -- Restore the cinematic camera path while preserving physical entry first.
+    -- Cinematic transfer: enter the source chamber, soar high above the map,
+    -- look straight down, then descend and push back into the destination chamber.
     local oldCameraType = camera.CameraType
     local oldCameraSubject = camera.CameraSubject
     local oldCameraCF = camera.CFrame
@@ -503,7 +540,7 @@ local function transferTo(sourceShell, destination)
         transferrerPivot.Position + Vector3.new(0, 3, 0)
     )
     camera.CFrame = oldCameraCF
-    local enterTween = TweenService:Create(camera, TweenInfo.new(0.65, Enum.EasingStyle.Quad, Enum.EasingDirection.InOut), {
+    local enterTween = TweenService:Create(camera, TweenInfo.new(0.9, Enum.EasingStyle.Quart, Enum.EasingDirection.InOut), {
         CFrame = approachCF
     })
     enterTween:Play()
@@ -513,7 +550,7 @@ local function transferTo(sourceShell, destination)
     character:PivotTo(transferrerPivot)
     characterRoot.AssemblyLinearVelocity = Vector3.zero
     characterRoot.AssemblyAngularVelocity = Vector3.zero
-    task.wait(0.45)
+    task.wait(0.55)
 
     -- Leave the old body inside the transferrer, then move the real character.
     local parkedCopy = cloneBody(character, transferrerPivot, true)
@@ -529,14 +566,16 @@ local function transferTo(sourceShell, destination)
         end
     end
 
-    local destinationCamCF = CFrame.lookAt(
-        destinationPivot.Position + destinationPivot.LookVector * 9 + Vector3.new(0, 4, 0),
-        destinationPivot.Position + Vector3.new(0, 3, 0)
-    )
-    local swapTween = TweenService:Create(camera, TweenInfo.new(0.8, Enum.EasingStyle.Quart, Enum.EasingDirection.InOut), {
-        CFrame = destinationCamCF
+    local skyPoint = transferrerPivot.Position + Vector3.new(0, 180, 0)
+    local skyLook = CFrame.lookAt(skyPoint, skyPoint - Vector3.new(0, 180, 0))
+    local riseTween = TweenService:Create(camera, TweenInfo.new(2.0, Enum.EasingStyle.Quint, Enum.EasingDirection.InOut), {
+        CFrame = skyLook
     })
-    swapTween:Play()
+    riseTween:Play()
+    riseTween.Completed:Wait()
+    task.wait(0.35)
+
+    -- Move the actual character as the camera begins its long downward return.
     character:PivotTo(destinationPivot)
     characterRoot.AssemblyLinearVelocity = Vector3.zero
     characterRoot.AssemblyAngularVelocity = Vector3.zero
@@ -546,7 +585,23 @@ local function transferTo(sourceShell, destination)
             d.Anchored = false
         end
     end
-    swapTween.Completed:Wait()
+
+    local destinationSky = destinationPivot.Position + Vector3.new(0, 180, 0)
+    local descendTween = TweenService:Create(camera, TweenInfo.new(2.0, Enum.EasingStyle.Quint, Enum.EasingDirection.InOut), {
+        CFrame = CFrame.lookAt(destinationSky, destinationPivot.Position + Vector3.new(0, 1, 0))
+    })
+    descendTween:Play()
+    descendTween.Completed:Wait()
+
+    local destinationCamCF = CFrame.lookAt(
+        destinationPivot.Position + destinationPivot.LookVector * 8 + Vector3.new(0, 3.5, 0),
+        destinationPivot.Position + Vector3.new(0, 2.5, 0)
+    )
+    local returnTween = TweenService:Create(camera, TweenInfo.new(1.35, Enum.EasingStyle.Quart, Enum.EasingDirection.InOut), {
+        CFrame = destinationCamCF
+    })
+    returnTween:Play()
+    returnTween.Completed:Wait()
 
     if destination.occupant then
         destination.occupant:Destroy()
