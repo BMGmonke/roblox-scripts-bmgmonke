@@ -1201,67 +1201,59 @@ local function makeConsciousnessEcho(source, targetCF)
 end
 
 local function poseConsciousnessEcho(echo, phase, t)
-    -- Per-joint animation with deliberately different timing for each limb.
-    -- R15 rigs get shoulder/elbow/wrist and hip/knee/ankle articulation;
-    -- R6 rigs still get independent arm and leg swing at their available joints.
-    local wave=math.sin(t*math.pi*2)
-    local launch=math.sin(math.clamp(t*1.35,0,1)*math.pi)
+    -- Joint offsets are intentionally phase-specific: unstable float, then a
+    -- strong backward drag with distal joints lagging behind the torso.
     for _,joint in ipairs(echo:GetDescendants()) do
         if joint:IsA("Motor6D") and joint.Part1 then
             local n=string.lower(joint.Name)
             local part=string.lower(joint.Part1.Name)
             local side=(string.find(n,"left") or string.find(part,"left")) and -1 or 1
-            local arm=string.find(n,"shoulder") or string.find(n,"elbow")
-                or string.find(n,"wrist") or string.find(part,"arm") or string.find(part,"hand")
-            local leg=string.find(n,"hip") or string.find(n,"knee")
-                or string.find(n,"ankle") or string.find(part,"leg") or string.find(part,"foot")
-            local segmentPhase=(side*0.43)+(string.find(n,"elbow") and 0.65 or 0)
-                +(string.find(n,"wrist") and 1.05 or 0)
-                +(string.find(n,"knee") and 0.72 or 0)
-                +(string.find(n,"ankle") and 1.18 or 0)
-            local beat=math.sin(t*math.pi*2+segmentPhase)
+            local isArm=string.find(n,"shoulder") or string.find(n,"elbow") or string.find(n,"wrist")
+                or string.find(part,"arm") or string.find(part,"hand")
+            local isLeg=string.find(n,"hip") or string.find(n,"knee") or string.find(n,"ankle")
+                or string.find(part,"leg") or string.find(part,"foot")
+            local phaseOffset=(side*0.55)+(string.find(n,"elbow") and 0.8 or 0)
+                +(string.find(n,"wrist") and 1.3 or 0)+(string.find(n,"knee") and 0.9 or 0)
+                +(string.find(n,"ankle") and 1.4 or 0)
+            local beat=math.sin(t*math.pi*2+phaseOffset)
             local x,y,z=0,0,0
-
             if phase=="rise" then
-                if arm then
-                    x=-0.42+0.13*beat
-                    y=side*(0.08+0.06*beat)
-                    z=side*(0.24+0.12*beat)
-                    if string.find(n,"elbow") then x=x-0.48 end
-                    if string.find(n,"wrist") then x=x+0.18; z=z+side*0.12 end
-                elseif leg then
-                    x=0.16+0.13*beat
-                    y=side*0.035
-                    z=side*(0.05+0.04*beat)
-                    if string.find(n,"knee") then x=x+0.34 end
-                    if string.find(n,"ankle") then x=x-0.18 end
-                elseif string.find(n,"neck") then
-                    x=-0.10+0.045*beat
-                    z=0.035*beat
-                elseif string.find(n,"waist") or string.find(n,"root") then
-                    x=0.045*beat
-                    z=0.025*math.sin(t*math.pi*4)
-                end
-            else
-                if arm then
-                    x=-0.92*launch+0.20*beat
-                    y=side*(0.12+0.08*beat)
-                    z=side*(0.48*launch+0.12*beat)
-                    if string.find(n,"elbow") then x=x+0.72 end
-                    if string.find(n,"wrist") then x=x+0.20; z=z+side*0.16 end
-                elseif leg then
-                    x=0.48*launch+0.18*beat
-                    y=side*0.055
-                    z=side*(0.10+0.06*beat)
-                    if string.find(n,"knee") then x=x+0.58 end
-                    if string.find(n,"ankle") then x=x-0.28 end
-                elseif string.find(n,"neck") then
-                    x=-0.12+0.10*beat
-                    z=0.06*beat
-                elseif string.find(n,"waist") or string.find(n,"root") then
-                    x=-0.18*launch+0.06*beat
-                    z=0.05*math.sin(t*math.pi*2)
-                end
+                if isArm then
+                    x=-0.35+0.16*beat; y=side*0.10; z=side*(0.28+0.12*beat)
+                    if string.find(n,"elbow") then x=x-0.42 end
+                    if string.find(n,"wrist") then x=x+0.20; z=z+side*0.12 end
+                elseif isLeg then
+                    x=0.18+0.16*beat; z=side*0.06
+                    if string.find(n,"knee") then x=x+0.30 end
+                    if string.find(n,"ankle") then x=x-0.20 end
+                elseif string.find(n,"neck") then x=-0.08+0.05*beat; z=0.04*beat
+                elseif string.find(n,"waist") or string.find(n,"root") then x=0.06*beat; z=0.04*beat end
+            elseif phase=="float" then
+                if isArm then
+                    x=-0.18+0.26*beat; y=side*(0.12+0.12*beat); z=side*(0.22+0.20*beat)
+                    if string.find(n,"elbow") then x=x-0.32+0.12*math.sin(t*3+side) end
+                    if string.find(n,"wrist") then x=x+0.22*beat; z=z+side*0.14 end
+                elseif isLeg then
+                    x=0.12+0.22*math.sin(t*2.1+phaseOffset); y=side*0.06
+                    if string.find(n,"knee") then x=x+0.38+0.12*beat end
+                    if string.find(n,"ankle") then x=x-0.22+0.10*beat end
+                elseif string.find(n,"neck") then x=-0.12+0.08*math.sin(t*1.7); y=0.10*math.sin(t*0.8)
+                elseif string.find(n,"waist") or string.find(n,"root") then x=0.08*math.sin(t*2.4); z=0.10*math.sin(t*1.8) end
+            elseif phase=="dive" then
+                local snap=math.clamp(t*1.8,0,1)
+                if isArm then
+                    -- Shoulder is pulled overhead first; elbow and wrist lag.
+                    x=-1.05*snap+0.18*beat
+                    y=side*(0.16+0.08*beat)
+                    z=side*(0.42*snap+0.14*beat)
+                    if string.find(n,"elbow") then x=x+0.62+0.18*math.sin(t*8+side) end
+                    if string.find(n,"wrist") then x=x+0.34+0.20*math.sin(t*10+side); z=z+side*0.18 end
+                elseif isLeg then
+                    x=0.55*snap+0.14*beat; y=side*0.06
+                    if string.find(n,"knee") then x=x+0.62+0.16*math.sin(t*8+side) end
+                    if string.find(n,"ankle") then x=x-0.32+0.18*math.sin(t*10+side) end
+                elseif string.find(n,"neck") then x=-0.18+0.10*beat
+                elseif string.find(n,"waist") or string.find(n,"root") then x=-0.20*snap+0.05*beat end
             end
             joint.Transform=CFrame.Angles(x,y,z)
         end
@@ -1467,6 +1459,13 @@ function openWheel(sourceShell)
     dim.Parent = wheelGui
     dim.Active = false
 
+    wheelFrame = Instance.new("Frame")
+    wheelFrame.Name = "SlidingWheel"
+    wheelFrame.Size = UDim2.fromScale(1, 1)
+    wheelFrame.Position = UDim2.fromScale(1, 0)
+    wheelFrame.BackgroundTransparency = 1
+    wheelFrame.Parent = wheelGui
+
     local title = Instance.new("TextLabel")
     title.BackgroundTransparency = 1
     title.Size = UDim2.new(1, -30, 0, 48)
@@ -1475,7 +1474,7 @@ function openWheel(sourceShell)
     title.Text = "SHELL NETWORK"
     title.TextColor3 = Color3.fromRGB(220, 245, 255)
     title.TextSize = 25
-    title.Parent = wheelGui
+    title.Parent = wheelFrame
 
     local subtitle = Instance.new("TextLabel")
     subtitle.BackgroundTransparency = 1
@@ -1485,7 +1484,7 @@ function openWheel(sourceShell)
     subtitle.Text = "SELECT A BODY DESTINATION"
     subtitle.TextColor3 = Color3.fromRGB(110, 195, 220)
     subtitle.TextSize = 13
-    subtitle.Parent = wheelGui
+    subtitle.Parent = wheelFrame
 
     local scroll = Instance.new("ScrollingFrame")
     scroll.Name = "ShellChoices"
@@ -1497,7 +1496,7 @@ function openWheel(sourceShell)
     scroll.ScrollBarThickness = 5
     scroll.ScrollingDirection = Enum.ScrollingDirection.X
     scroll.CanvasSize = UDim2.fromOffset(#available * 218, 0)
-    scroll.Parent = wheelGui
+    scroll.Parent = wheelFrame
 
     local layout = Instance.new("UIListLayout")
     layout.FillDirection = Enum.FillDirection.Horizontal
@@ -1580,8 +1579,15 @@ function openWheel(sourceShell)
     close.Text = "RETURN"
     close.TextColor3 = Color3.new(1, 1, 1)
     close.TextSize = 13
-    close.Parent = wheelGui
+    close.Parent = wheelFrame
     close.Activated:Connect(cancelPendingConsciousness)
+
+    TweenService:Create(dim,TweenInfo.new(0.28,Enum.EasingStyle.Quad,Enum.EasingDirection.Out),{
+        BackgroundTransparency=0.38
+    }):Play()
+    TweenService:Create(wheelFrame,TweenInfo.new(0.48,Enum.EasingStyle.Quint,Enum.EasingDirection.Out),{
+        Position=UDim2.fromScale(0,0)
+    }):Play()
 end
 
 -- Re-create the tools after respawn; the active shell body remains client-side.
