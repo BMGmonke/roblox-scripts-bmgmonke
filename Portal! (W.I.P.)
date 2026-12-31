@@ -2415,6 +2415,8 @@ end
 end
 
 local function sendPacket(packet)
+-- Never move the local character unless another client can receive the packet.
+if #Players:GetPlayers() < 2 then return false end
 local char = player.Character
 local hum = char and char:FindFirstChildOfClass("Humanoid")
 local root = char and char:FindFirstChild("HumanoidRootPart")
