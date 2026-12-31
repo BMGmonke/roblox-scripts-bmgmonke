@@ -51,14 +51,15 @@ local function getGroundCFrame()
     params.FilterDescendantsInstances = {char, shellFolder}
     local result = Workspace:Raycast(origin, Vector3.new(0, -80, 0), params)
     local position = result and result.Position or (root.Position + root.CFrame.LookVector * 9)
-    -- Keep the shell perfectly upright: use the builder's horizontal direction only.
-    local flatTarget = Vector3.new(root.Position.X, position.Y + 0.1, root.Position.Z)
     local shellPosition = position + Vector3.new(0, 0.1, 0)
-    if (flatTarget - shellPosition).Magnitude < 0.01 then
-        flatTarget = shellPosition + Vector3.new(0, 0, -1)
+    -- Calculate yaw only. Never inherit pitch or roll from the character/camera.
+    local towardBuilder = Vector3.new(root.Position.X - shellPosition.X, 0, root.Position.Z - shellPosition.Z)
+    if towardBuilder.Magnitude < 0.01 then
+        towardBuilder = Vector3.new(0, 0, -1)
     end
-    -- The opening is local -Z and faces the builder without pitching the pod.
-    return CFrame.lookAt(shellPosition, flatTarget, Vector3.yAxis)
+    towardBuilder = towardBuilder.Unit
+    local yaw = math.atan2(-towardBuilder.X, -towardBuilder.Z)
+    return CFrame.new(shellPosition) * CFrame.Angles(0, yaw, 0)
 end
 
 local function makePart(parent, name, size, cf, color, material, transparency)
@@ -322,7 +323,6 @@ local function transferTo(sourceShell, destination)
     transferBusy = true
     clearWheel()
 
-    -- Always move the real Player.Character. Shell occupants are only parked visual copies.
     local character = getCharacter()
     local characterRoot = getRoot(character)
     local characterHumanoid = character and character:FindFirstChildOfClass("Humanoid")
@@ -331,34 +331,17 @@ local function transferTo(sourceShell, destination)
         return
     end
 
+    -- Save the exact current pose and prepare a parked copy without installing it yet.
     local oldPivot = character:GetPivot()
+    local destinationPivot = shellStandingPivot(character, destination.cf)
     local parkedCopy = cloneBody(character, oldPivot, true)
     if not parkedCopy then
         transferBusy = false
         return
     end
+    parkedCopy.Name = "ParkedCopy_" .. player.UserId
 
-    -- Leave a stationary copy exactly where the player was standing.
-    if sourceShell and sourceShell.model.Parent then
-        if sourceShell.occupant then sourceShell.occupant:Destroy() end
-        parkedCopy.Name = "ParkedCopy_" .. player.UserId
-        parkedCopy.Parent = sourceShell.model
-        sourceShell.occupant = parkedCopy
-        sourceShell.occupantHumanoid = parkedCopy:FindFirstChildOfClass("Humanoid")
-    else
-        parkedCopy.Name = "ParkedCopy_" .. player.UserId
-        parkedCopy.Parent = shellFolder
-    end
-
-    -- The destination's old display copy is discarded; it is never possessed.
-    if destination.occupant then
-        destination.occupant:Destroy()
-        destination.occupant = nil
-        destination.occupantHumanoid = nil
-    end
-
-    -- Compute the destination's interior transform before the body transfer.
-    local destinationPivot = shellStandingPivot(character, destination.cf)
+    -- Camera transition while the real character remains at the source.
     camera.CameraType = Enum.CameraType.Scriptable
     local target = destination.model.PrimaryPart
     if target then
@@ -377,7 +360,8 @@ local function transferTo(sourceShell, destination)
         dive.Completed:Wait()
     end
 
-    -- Reposition the actual character, then restore normal Roblox character control.
+    -- FIRST: move the actual Player.Character into the destination's interior pose.
+    -- Occupant/body records are deliberately untouched until after this PivotTo.
     character:PivotTo(destinationPivot)
     characterRoot.AssemblyLinearVelocity = Vector3.zero
     characterRoot.AssemblyAngularVelocity = Vector3.zero
@@ -387,6 +371,24 @@ local function transferTo(sourceShell, destination)
             d.Anchored = false
         end
     end
+
+    -- SECOND: install the saved copy at the exact source pose.
+    if sourceShell and sourceShell.model.Parent then
+        if sourceShell.occupant then sourceShell.occupant:Destroy() end
+        parkedCopy.Parent = sourceShell.model
+        sourceShell.occupant = parkedCopy
+        sourceShell.occupantHumanoid = parkedCopy:FindFirstChildOfClass("Humanoid")
+    else
+        parkedCopy.Parent = shellFolder
+    end
+
+    -- THIRD: remove the destination's old display copy. It is never possessed.
+    if destination.occupant then
+        destination.occupant:Destroy()
+        destination.occupant = nil
+        destination.occupantHumanoid = nil
+    end
+
     camera.CameraType = Enum.CameraType.Custom
     camera.CameraSubject = characterHumanoid
     currentShell = destination
