@@ -2428,31 +2428,60 @@ local oldAutoRotate, oldWalkSpeed, oldJumpPower = hum.AutoRotate, hum.WalkSpeed,
 local oldCameraSubject = camera.CameraSubject
 local hiddenCache = {}
 
--- Keep a stationary local visual copy while the real character carries the ticks.
+-- The visible local proxy receives the player's normal keyboard/mobile controls.
 local proxy
 local proxyHum
+local proxyMoveConnection
+local proxyJumpConnection
+local controls
+local oldArchivable = char.Archivable
 local cloneOK, cloneErr = pcall(function()
     char.Archivable = true
     proxy = char:Clone()
-    char.Archivable = false
+    char.Archivable = oldArchivable
     proxy.Name = "PortalLocalCameraProxy"
     for _, d in proxy:GetDescendants() do
         if d:IsA("Script") or d:IsA("LocalScript") then
             d:Destroy()
         elseif d:IsA("BasePart") then
-            d.Anchored = true
-            d.CanCollide, d.CanTouch, d.CanQuery = false, false, false
+            d.Anchored = false
+            d.CanTouch, d.CanQuery = false, false
             d.AssemblyLinearVelocity, d.AssemblyAngularVelocity = Vector3.zero, Vector3.zero
         end
     end
     proxyHum = proxy:FindFirstChildOfClass("Humanoid")
     if not proxyHum then error("proxy humanoid missing") end
+    proxyHum.PlatformStand = false
+    proxyHum.AutoRotate = true
+    proxyHum.WalkSpeed = oldWalkSpeed
+    proxyHum.JumpPower = oldJumpPower
+    proxy:PivotTo(originalCF)
     proxy.Parent = folder
+
+    local playerModule = player:WaitForChild("PlayerScripts"):FindFirstChild("PlayerModule")
+    if playerModule then
+        controls = require(playerModule):GetControls()
+    end
+    if controls then
+        proxyMoveConnection = RunService.RenderStepped:Connect(function()
+            if proxyHum and proxyHum.Parent then
+                proxyHum:Move(controls:GetMoveVector(), true)
+            end
+        end)
+    end
+    proxyJumpConnection = UserInputService.JumpRequest:Connect(function()
+        if proxyHum and proxyHum.Parent then
+            proxyHum.Jump = true
+        end
+    end)
     camera.CameraSubject = proxyHum
 end)
+char.Archivable = oldArchivable
 if not cloneOK then
+    if proxyMoveConnection then proxyMoveConnection:Disconnect() end
+    if proxyJumpConnection then proxyJumpConnection:Disconnect() end
     if proxy then proxy:Destroy() end
-    warn("PORTAL camera proxy failed:", cloneErr)
+    warn("PORTAL controllable proxy failed:", cloneErr)
     return false
 end
 local anchor = originalCF.Position - offsetFor(MARKERS[1])
@@ -2494,6 +2523,8 @@ if hum.Parent then
 hum.AutoRotate, hum.WalkSpeed, hum.JumpPower = oldAutoRotate, oldWalkSpeed, oldJumpPower
 end
 setCharacterHidden(char, false, hiddenCache)
+if proxyMoveConnection then proxyMoveConnection:Disconnect() end
+if proxyJumpConnection then proxyJumpConnection:Disconnect() end
 camera.CameraSubject = oldCameraSubject or hum
 if proxy then proxy:Destroy() end
 if not ok then warn("PORTAL movement transmit interrupted:", err) end
