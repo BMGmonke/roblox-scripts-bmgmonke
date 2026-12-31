@@ -468,7 +468,7 @@ local function makeTool(name, color)
                 local forwardDirection = shellStart.LookVector
                 local startPivot = char:GetPivot()
                 local startPosition = startPivot.Position
-                local stagingPosition = shellCenter + sideDirection * 7.4
+                local stagingPosition = shellCenter + sideDirection * 5.3
                 stagingPosition = Vector3.new(stagingPosition.X, startPosition.Y, stagingPosition.Z)
                 local stagingRotation = CFrame.lookAt(stagingPosition, shellCenter + Vector3.new(0,2.4,0)).Rotation
                 local stagingPivot = CFrame.new(stagingPosition) * stagingRotation
@@ -513,11 +513,11 @@ local function makeTool(name, color)
                 local strikeForward=stagingPivot.LookVector
 
                 -- 02 / FACE REVEAL: a short, deliberate push toward the face, then hold.
-                local faceStart = root.Position + strikeForward*4.2 + Vector3.new(0,1.7,0)
-                local faceEnd = root.Position + strikeForward*3.25 + Vector3.new(0,1.55,0)
+                local faceStart = root.Position + strikeForward*2.35 + Vector3.new(0,1.65,0)
+                local faceEnd = root.Position + strikeForward*1.85 + Vector3.new(0,1.55,0)
                 local faceRows = {
-                    {0.00,49},{0.06,48},{0.14,47},{0.24,46},{0.36,46},{0.49,47},
-                    {0.62,48},{0.74,49},{0.84,50},{0.91,50},{0.96,50},{1.00,50}
+                    {0.00,47},{0.06,46},{0.14,45},{0.24,44},{0.36,43},{0.49,42},
+                    {0.62,42},{0.74,42},{0.84,43},{0.91,43},{0.96,43},{1.00,43}
                 }
                 playRows(faceRows,function(r)
                     local p=faceStart:Lerp(faceEnd,r[1])
