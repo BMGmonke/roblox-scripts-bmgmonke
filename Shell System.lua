@@ -261,7 +261,15 @@ local function makeTool(name, color)
                 transferBusy = true
                 local humanoid = char:FindFirstChildOfClass("Humanoid")
                 local oldAutoRotate = humanoid and humanoid.AutoRotate
-                if humanoid then humanoid.AutoRotate = false end
+                local oldWalkSpeed = humanoid and humanoid.WalkSpeed
+                local oldJumpPower = humanoid and humanoid.JumpPower
+                local oldJumpHeight = humanoid and humanoid.JumpHeight
+                if humanoid then
+                    humanoid.AutoRotate = false
+                    humanoid.WalkSpeed = 0
+                    humanoid.JumpPower = 0
+                    humanoid.JumpHeight = 0
+                end
 
                 local deleteCamera = Workspace.CurrentCamera
                 local savedCameraType = deleteCamera.CameraType
@@ -1036,7 +1044,12 @@ local function makeTool(name, color)
                 for name, joint in pairs(joints) do
                     if joint.Parent and bases[name] then joint.C0 = bases[name] end
                 end
-                if humanoid then humanoid.AutoRotate = oldAutoRotate end
+                if humanoid then
+                    humanoid.AutoRotate = oldAutoRotate
+                    humanoid.WalkSpeed = oldWalkSpeed
+                    humanoid.JumpPower = oldJumpPower
+                    humanoid.JumpHeight = oldJumpHeight
+                end
                 if currentShell == nearest then currentShell = nil end
                 for i = #shells, 1, -1 do
                     if shells[i] == nearest then table.remove(shells, i) end
