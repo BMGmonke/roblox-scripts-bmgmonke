@@ -275,17 +275,17 @@ local function makeTool(name, color)
                 local occupantHumanoid = occupant and occupant:FindFirstChildOfClass("Humanoid")
                 local occupantRoot = occupant and getRoot(occupant)
 
-                local joints = {}
+                -- Hand-authored frame stepping: 18 updates per second.
+                -- No TweenService animation, spring easing, or engine interpolation.
+                local FPS = 18
+                local FRAME = 1 / FPS
+                local joints, bases = {}, {}
                 for _, joint in ipairs(char:GetDescendants()) do
                     if joint:IsA("Motor6D") then
                         joints[joint.Name] = joint
+                        bases[joint.Name] = joint.C0
                     end
                 end
-                local bases = {}
-                for name, joint in pairs(joints) do bases[name] = joint.C0 end
-
-                -- Resolve both R6 and R15 joint names. Each joint gets its own
-                -- tween; no repeated overlapping tweens or spring/back easing.
                 local aliases = {
                     RightShoulder = {"RightShoulder", "Right Shoulder"},
                     LeftShoulder = {"LeftShoulder", "Left Shoulder"},
@@ -297,295 +297,336 @@ local function makeTool(name, color)
                     LeftHip = {"LeftHip", "Left Hip"},
                     RightKnee = {"RightKnee", "Right Knee"},
                     LeftKnee = {"LeftKnee", "Left Knee"},
-                    Waist = {"Waist"},
-                    Neck = {"Neck"},
-                    Root = {"Root", "RootJoint"}
+                    Waist = {"Waist"}, Neck = {"Neck"}, Root = {"Root", "RootJoint"}
                 }
-                local function resolveJoint(key)
+                local function jointFor(key)
                     for _, name in ipairs(aliases[key] or {key}) do
                         if joints[name] then return joints[name], bases[name] end
                     end
                 end
-                local function animatePose(entries, duration, style)
-                    local tweens = {}
-                    for key, data in pairs(entries) do
-                        local joint, base = resolveJoint(key)
+                local function setPose(poseData)
+                    for key, data in pairs(poseData) do
+                        local joint, base = jointFor(key)
                         if joint and joint.Parent then
-                            local rotation = data.r or Vector3.zero
-                            local offset = data.p or Vector3.zero
-                            local goal = base * CFrame.new(offset)
-                                * CFrame.Angles(math.rad(rotation.X), math.rad(rotation.Y), math.rad(rotation.Z))
-                            local tween = TweenService:Create(joint,
-                                TweenInfo.new(data.t or duration, style or Enum.EasingStyle.Quad, Enum.EasingDirection.InOut),
-                                {C0 = goal})
-                            table.insert(tweens, tween)
-                            tween:Play()
+                            local r = data.r or Vector3.zero
+                            local p = data.p or Vector3.zero
+                            joint.C0 = base * CFrame.new(p) *
+                                CFrame.Angles(math.rad(r.X), math.rad(r.Y), math.rad(r.Z))
                         end
                     end
-                    for _, tween in ipairs(tweens) do tween.Completed:Wait() end
                 end
-                local function resetPose(duration)
-                    local tweens = {}
+                local function clearPose()
                     for name, joint in pairs(joints) do
-                        if joint.Parent and bases[name] then
-                            local tween = TweenService:Create(joint,
-                                TweenInfo.new(duration, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
-                                {C0 = bases[name]})
-                            table.insert(tweens, tween)
-                            tween:Play()
-                        end
-                    end
-                    for _, tween in ipairs(tweens) do tween.Completed:Wait() end
-                end
-                local function poseOccupant(name, base, rotation, duration)
-                    if not occupant then return end
-                    local joint
-                    for _, item in ipairs(occupant:GetDescendants()) do
-                        if item:IsA("Motor6D") and item.Name == name then joint = item break end
-                    end
-                    if joint then
-                        local tween = TweenService:Create(joint,
-                            TweenInfo.new(duration, Enum.EasingStyle.Quad, Enum.EasingDirection.InOut),
-                            {C0 = base * CFrame.Angles(math.rad(rotation.X), math.rad(rotation.Y), math.rad(rotation.Z))})
-                        tween:Play()
-                        return tween
+                        if joint.Parent then joint.C0 = bases[name] end
                     end
                 end
-                local function shot(position, target, duration, style, fov)
-                    local goals = {CFrame = CFrame.lookAt(position, target)}
-                    if fov then goals.FieldOfView = fov end
-                    local tween = TweenService:Create(deleteCamera,
-                        TweenInfo.new(duration, style or Enum.EasingStyle.Quart, Enum.EasingDirection.InOut), goals)
-                    tween:Play()
-                    tween.Completed:Wait()
+                local function frames(count, callback)
+                    for frame = 1, count do
+                        callback(frame, frame / count)
+                        task.wait(FRAME)
+                    end
+                end
+                local function cameraShot(fromCF, toCF, count, fovStart, fovEnd)
+                    -- Explicit per-frame camera samples; CFrame is assigned directly.
+                    frames(count, function(frame, alpha)
+                        local smooth = alpha * alpha * (3 - 2 * alpha)
+                        local position = fromCF.Position:Lerp(toCF.Position, smooth)
+                        local lookFrom = fromCF.LookVector
+                        local lookTo = toCF.LookVector
+                        local look = (lookFrom:Lerp(lookTo, smooth)).Unit
+                        deleteCamera.CFrame = CFrame.lookAt(position, position + look)
+                        deleteCamera.FieldOfView = fovStart + (fovEnd - fovStart) * smooth
+                    end)
+                end
+                local function closeShot(position, target, fov)
+                    deleteCamera.FieldOfView = fov
+                    deleteCamera.CFrame = CFrame.lookAt(position, target)
                 end
                 local function dustBurst(position, amount)
                     for i = 1, amount do
-                        local angle = (math.pi * 2) * (i / amount)
+                        local angle = (math.pi * 2) * i / amount
                         local puff = Instance.new("Part")
                         puff.Name = "SXB_DustPuff"
                         puff.Shape = Enum.PartType.Ball
-                        puff.Size = Vector3.new(0.3, 0.3, 0.3)
+                        puff.Size = Vector3.new(0.25, 0.25, 0.25)
                         puff.Material = Enum.Material.SmoothPlastic
                         puff.Color = Color3.fromRGB(155, 155, 145)
-                        puff.Transparency = 0.2
+                        puff.Transparency = 0.18
                         puff.Anchored = true
                         puff.CanCollide = false
                         puff.CanTouch = false
                         puff.CanQuery = false
                         puff.CFrame = CFrame.new(position)
                         puff.Parent = Workspace
-                        local goal = {
-                            CFrame = CFrame.new(position + Vector3.new(math.cos(angle) * 3.4, 0.35 + (i % 3) * 0.25, math.sin(angle) * 3.4)),
-                            Size = Vector3.new(1.35, 0.75, 1.35),
-                            Transparency = 1
-                        }
-                        TweenService:Create(puff, TweenInfo.new(1.0, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), goal):Play()
-                        task.delay(1.1, function() if puff.Parent then puff:Destroy() end end)
+                        task.spawn(function()
+                            frames(12, function(frame, alpha)
+                                if not puff.Parent then return end
+                                puff.CFrame = CFrame.new(position + Vector3.new(
+                                    math.cos(angle) * 2.5 * alpha,
+                                    0.25 + alpha * (0.5 + (i % 3) * 0.2),
+                                    math.sin(angle) * 2.5 * alpha))
+                                puff.Size = Vector3.new(0.25, 0.25, 0.25) * (1 + alpha * 2)
+                                puff.Transparency = 0.18 + alpha * 0.82
+                            end)
+                            if puff.Parent then puff:Destroy() end
+                        end)
                     end
                 end
-                local function moveShell(target, duration, style)
-                    local value = Instance.new("CFrameValue")
-                    value.Value = shellModel:GetPivot()
-                    local connection = value:GetPropertyChangedSignal("Value"):Connect(function()
-                        if shellModel.Parent then shellModel:PivotTo(value.Value) end
+                local function moveShellFrames(fromCF, toCF, count)
+                    frames(count, function(frame, alpha)
+                        -- Discrete 18fps transform samples, with no TweenService.
+                        local angle = math.rad(90) * alpha
+                        local pivot = shellStart * CFrame.new(-3, -0.1, 0)
+                        local rotation = CFrame.Angles(0, 0, -angle)
+                        shellModel:PivotTo(pivot * rotation * pivot:Inverse() * shellStart)
                     end)
-                    local tween = TweenService:Create(value,
-                        TweenInfo.new(duration, style or Enum.EasingStyle.Quad, Enum.EasingDirection.In), {Value = target})
-                    tween:Play()
-                    tween.Completed:Wait()
-                    connection:Disconnect()
-                    value:Destroy()
+                    shellModel:PivotTo(toCF)
                 end
-                local function moveOccupant(target, duration, style)
-                    if not occupant or not occupant.Parent then return end
-                    local value = Instance.new("CFrameValue")
-                    value.Value = occupant:GetPivot()
-                    local connection = value:GetPropertyChangedSignal("Value"):Connect(function()
-                        if occupant.Parent then occupant:PivotTo(value.Value) end
+                local function moveOccupantFrames(fromCF, toCF, count)
+                    frames(count, function(frame, alpha)
+                        local smooth = alpha * alpha * (3 - 2 * alpha)
+                        local pos = fromCF.Position:Lerp(toCF.Position, smooth)
+                        local rot = fromCF.Rotation:Lerp(toCF.Rotation, smooth)
+                        occupant:PivotTo(CFrame.new(pos) * rot)
                     end)
-                    local tween = TweenService:Create(value,
-                        TweenInfo.new(duration, style or Enum.EasingStyle.Quart, Enum.EasingDirection.InOut), {Value = target})
-                    tween:Play()
-                    tween.Completed:Wait()
-                    connection:Disconnect()
-                    value:Destroy()
+                    occupant:PivotTo(toCF)
                 end
-
-                -- Close, character-level framing: show the face, striking arm,
-                -- and the machine in the same shot rather than distant wide shots.
-                local sideDirection = shellStart.RightVector
-                local sideSpot = shellCenter + sideDirection * 5.2
-                local sideCF = CFrame.lookAt(Vector3.new(sideSpot.X, root.Position.Y, sideSpot.Z), shellCenter)
-                char:PivotTo(sideCF)
-                root.AssemblyLinearVelocity = Vector3.zero
-                deleteCamera.FieldOfView = 52
-                shot(root.Position + sideDirection * 3.2 + Vector3.new(0, 2.6, 4.4),
-                    root.Position + Vector3.new(0, 1.5, 0), 0.75, Enum.EasingStyle.Quart, 48)
-
-                -- Wind-up: shoulders, elbows, wrists, torso, and head are
-                -- independently posed with controlled, non-elastic easing.
-                animatePose({
-                    RightShoulder = {r = Vector3.new(-42, 8, 58)},
-                    RightElbow = {r = Vector3.new(0, 0, -92)},
-                    RightWrist = {r = Vector3.new(0, 0, 12)},
-                    LeftShoulder = {r = Vector3.new(18, -8, -28)},
-                    LeftElbow = {r = Vector3.new(0, 0, -24)},
-                    Waist = {r = Vector3.new(0, -12, -14)},
-                    Neck = {r = Vector3.new(0, 8, 5)}
-                }, 0.48)
-                task.wait(0.12)
-
-                -- One committed step and a straight punch; arm joints lead,
-                -- torso follows slightly, then everything settles.
-                char:PivotTo(CFrame.lookAt(
-                    Vector3.new((shellCenter + sideDirection * 3.25).X, root.Position.Y,
-                        (shellCenter + sideDirection * 3.25).Z), shellCenter))
-                animatePose({
-                    RightShoulder = {r = Vector3.new(72, 0, -8), t = 0.13},
-                    RightElbow = {r = Vector3.new(0, 0, -8), t = 0.13},
-                    RightWrist = {r = Vector3.new(0, 0, 4), t = 0.13},
-                    LeftShoulder = {r = Vector3.new(-12, 0, -18), t = 0.18},
-                    Waist = {r = Vector3.new(0, 18, 8), t = 0.16},
-                    Neck = {r = Vector3.new(0, -5, 0), t = 0.16}
-                }, 0.18, Enum.EasingStyle.Quad)
-                local sidePanel = shellModel:FindFirstChild("LeftRail") or shellModel:FindFirstChild("RightRail")
-                if sidePanel and sidePanel:IsA("BasePart") then
-                    TweenService:Create(sidePanel, TweenInfo.new(0.16, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
-                        CFrame = sidePanel.CFrame * CFrame.new(-0.8, 0, 0) * CFrame.Angles(0, 0, math.rad(12))
-                    }):Play()
-                end
-                dustBurst(shellCenter + Vector3.new(0, 0.9, 0), 14)
-                shot(root.Position + sideDirection * 2.1 + Vector3.new(0, 1.9, 3.0),
-                    shellCenter + Vector3.new(0, 2.5, 0), 0.38, Enum.EasingStyle.Quad, 44)
-                task.wait(0.28)
-
-                -- The chamber rotates around its far bottom edge, so its top
-                -- travels all the way toward the player and stays on the floor.
-                -- No Back/Bounce easing: it cannot wobble upright afterward.
-                local fallAngle = math.rad(82)
-                local farEdgePivot = shellStart * CFrame.new(-3, 0.25, 0)
-                local tipRotation = CFrame.Angles(0, 0, -fallAngle)
-                local tipCF = farEdgePivot * tipRotation * farEdgePivot:Inverse() * shellStart
-                local playerWasHere = root.Position
-                local jumpStart = char:GetPivot()
-                local jumpEnd = jumpStart + sideDirection * 5.0 + Vector3.new(0, 0.35, 0)
-                local jumpValue = Instance.new("CFrameValue")
-                jumpValue.Value = jumpStart
-                local jumpConnection = jumpValue:GetPropertyChangedSignal("Value"):Connect(function()
-                    if char.Parent then char:PivotTo(jumpValue.Value) end
-                end)
-                local jumpTween = TweenService:Create(jumpValue,
-                    TweenInfo.new(0.58, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
-                    {Value = jumpEnd})
-                shot(root.Position + sideDirection * 2.5 + Vector3.new(0, 2.3, 3.1),
-                    shellCenter + Vector3.new(0, 3.0, 0), 0.28, Enum.EasingStyle.Quad, 42)
-                local fallTask = task.spawn(function()
-                    moveShell(tipCF, 0.72, Enum.EasingStyle.Quad)
-                end)
-                animatePose({
-                    RightShoulder = {r = Vector3.new(-20, 0, 38), t = 0.2},
-                    LeftShoulder = {r = Vector3.new(42, 0, -52), t = 0.2},
-                    RightHip = {r = Vector3.new(-28, 0, 0), t = 0.2},
-                    LeftHip = {r = Vector3.new(38, 0, 0), t = 0.2},
-                    RightKnee = {r = Vector3.new(42, 0, 0), t = 0.2},
-                    LeftKnee = {r = Vector3.new(48, 0, 0), t = 0.2},
-                    Waist = {r = Vector3.new(-8, 0, -12), t = 0.2},
-                    Neck = {r = Vector3.new(8, 0, 0), t = 0.2}
-                }, 0.2)
-                jumpTween:Play()
-                jumpTween.Completed:Wait()
-                jumpConnection:Disconnect()
-                jumpValue:Destroy()
-                root.AssemblyLinearVelocity = Vector3.zero
-                task.wait(0.25)
-                dustBurst(shellCenter + Vector3.new(0, 0.35, 0), 22)
-                shot(shellCenter + sideDirection * 4.0 + Vector3.new(0, 2.0, 3.0),
-                    shellCenter + Vector3.new(0, 2.0, 0), 0.42, Enum.EasingStyle.Quad, 46)
-                resetPose(0.28)
-                task.wait(0.25)
-
-                -- 5-7s: pull the stored clone out and settle it safely in front of you.
-                if occupant and occupantRoot then
-                    for _, part in ipairs(occupant:GetDescendants()) do
-                        if part:IsA("BasePart") then
-                            part.Anchored = true
-                            part.CanCollide = false
-                            part.CanTouch = false
-                        end
-                    end
-                    local pullCF = CFrame.lookAt(root.Position + root.CFrame.LookVector * 2.4 - Vector3.new(0, 1.2, 0), root.Position + root.CFrame.LookVector * 5)
-                    shot(root.Position + Vector3.new(5, 3.5, 7), occupantRoot.Position, 0.55)
-                    moveOccupant(pullCF, 0.85)
-                    pose("RightShoulder", Vector3.new(-30, 0, -55), 0.3)
-                    pose("Right Shoulder", Vector3.new(-30, 0, -55), 0.3)
-                    pose("LeftShoulder", Vector3.new(-20, 0, 35), 0.3)
-                    pose("Left Shoulder", Vector3.new(-20, 0, 35), 0.3)
-                    task.wait(0.45)
-
-                    -- 7-9s: a gentle tap; the clone responds with a clear arm wave.
-                    pose("RightShoulder", Vector3.new(5, 0, -85), 0.28)
-                    pose("Right Shoulder", Vector3.new(5, 0, -85), 0.28)
-                    pose("RightElbow", Vector3.new(0, 0, -30), 0.28)
-                    task.wait(0.3)
-                    local waveJoint
-                    local waveBase
-                    for _, joint in ipairs(occupant:GetDescendants()) do
-                        if joint:IsA("Motor6D") and (joint.Name == "RightShoulder" or joint.Name == "Right Shoulder") then
-                            waveJoint = joint
-                            waveBase = joint.C0
-                            break
-                        end
-                    end
-                    shot(occupantRoot.Position + Vector3.new(3.8, 2.2, 5.2), occupantRoot.Position + Vector3.new(0, 1.2, 0), 0.7)
-                    if waveJoint then
-                        local waveA = TweenService:Create(waveJoint, TweenInfo.new(0.32, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut), {C0 = waveBase * CFrame.Angles(math.rad(-75), 0, math.rad(-35))})
-                        waveA:Play()
-                        waveA.Completed:Wait()
-                        for _ = 1, 3 do
-                            local waveB = TweenService:Create(waveJoint, TweenInfo.new(0.28, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut), {C0 = waveBase * CFrame.Angles(math.rad(-75), 0, math.rad(35))})
-                            waveB:Play()
-                            waveB.Completed:Wait()
-                            local waveC = TweenService:Create(waveJoint, TweenInfo.new(0.28, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut), {C0 = waveBase * CFrame.Angles(math.rad(-75), 0, math.rad(-35))})
-                            waveC:Play()
-                            waveC.Completed:Wait()
-                        end
-                    end
-
-                    -- 9-11s: stylized disintegration into floating motes, no graphic effects.
-                    shot(occupantRoot.Position + Vector3.new(-4, 2.5, 6), occupantRoot.Position, 0.65)
+                local function animateDissolve(model, origin)
                     local motes = {}
-                    for i = 1, 20 do
-                        local angle = (math.pi * 2) * i / 20
+                    for i = 1, 18 do
+                        local angle = math.pi * 2 * i / 18
                         local mote = Instance.new("Part")
                         mote.Name = "SXB_DisassemblyMote"
                         mote.Shape = Enum.PartType.Ball
-                        mote.Size = Vector3.new(0.18, 0.18, 0.18)
+                        mote.Size = Vector3.new(0.16, 0.16, 0.16)
                         mote.Material = Enum.Material.Neon
                         mote.Color = Color3.fromRGB(100, 220, 255)
                         mote.Anchored = true
                         mote.CanCollide = false
                         mote.CanTouch = false
                         mote.CanQuery = false
-                        mote.CFrame = CFrame.new(occupantRoot.Position)
+                        mote.CFrame = CFrame.new(origin)
                         mote.Parent = Workspace
-                        table.insert(motes, mote)
-                        TweenService:Create(mote, TweenInfo.new(1.15, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
-                            CFrame = CFrame.new(occupantRoot.Position + Vector3.new(math.cos(angle) * 3, (i % 5) * 0.7 + 1.5, math.sin(angle) * 3)),
-                            Transparency = 1,
-                            Size = Vector3.new(0.04, 0.04, 0.04)
-                        }):Play()
+                        motes[i] = {part = mote, angle = angle}
                     end
-                    for _, part in ipairs(occupant:GetDescendants()) do
+                    local parts = {}
+                    for _, part in ipairs(model:GetDescendants()) do
                         if part:IsA("BasePart") then
-                            TweenService:Create(part, TweenInfo.new(1.0, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
-                                Transparency = 1,
-                                Size = part.Size * 0.2
-                            }):Play()
+                            parts[#parts + 1] = {part = part, size = part.Size, transparency = part.Transparency}
                         end
                     end
-                    task.wait(1.15)
-                    for _, mote in ipairs(motes) do if mote.Parent then mote:Destroy() end end
+                    frames(21, function(frame, alpha)
+                        for _, item in ipairs(parts) do
+                            if item.part.Parent then
+                                item.part.Transparency = item.transparency + (1 - item.transparency) * alpha
+                                item.part.Size = item.size * (1 - 0.8 * alpha)
+                            end
+                        end
+                        for _, item in ipairs(motes) do
+                            if item.part.Parent then
+                                local a = item.angle
+                                item.part.CFrame = CFrame.new(origin + Vector3.new(
+                                    math.cos(a) * 2.6 * alpha,
+                                    1.5 * alpha + (math.sin(a * 2) + 1) * 0.45,
+                                    math.sin(a) * 2.6 * alpha))
+                                item.part.Transparency = alpha
+                            end
+                        end
+                    end)
+                    for _, item in ipairs(motes) do if item.part.Parent then item.part:Destroy() end end
+                end
+
+                -- Establish the action geography and frame the subject tightly.
+                local sideDirection = shellStart.RightVector
+                local sideSpot = shellCenter + sideDirection * 5.0
+                local sideCF = CFrame.lookAt(Vector3.new(sideSpot.X, root.Position.Y, sideSpot.Z), shellCenter)
+                char:PivotTo(sideCF)
+                root.AssemblyLinearVelocity = Vector3.zero
+                local cameraStart = CFrame.lookAt(root.Position + sideDirection * 2.5 + Vector3.new(0, 2.0, 3.2),
+                    shellCenter + Vector3.new(0, 2.2, 0))
+                local cameraPunch = CFrame.lookAt(root.Position + sideDirection * 1.9 + Vector3.new(0, 1.7, 2.4),
+                    shellCenter + Vector3.new(0, 2.3, 0))
+                closeShot(cameraStart.Position, shellCenter + Vector3.new(0, 2.1, 0), 43)
+                cameraShot(cameraStart, cameraPunch, 8, 43, 39)
+
+                -- Separate, deliberate wind-up poses for individual joints.
+                setPose({
+                    RightShoulder = {r = Vector3.new(-35, 5, 48)},
+                    RightElbow = {r = Vector3.new(0, 0, -88)},
+                    RightWrist = {r = Vector3.new(0, 0, 10)},
+                    LeftShoulder = {r = Vector3.new(14, -5, -24)},
+                    LeftElbow = {r = Vector3.new(0, 0, -20)},
+                    Waist = {r = Vector3.new(0, -10, -12)},
+                    Neck = {r = Vector3.new(0, 6, 3)}
+                })
+                task.wait(FRAME * 3)
+
+                -- Punch pose is reached in distinct 18fps samples.
+                local windup = {
+                    RightShoulder = {r = Vector3.new(-35, 5, 48)},
+                    RightElbow = {r = Vector3.new(0, 0, -88)},
+                    RightWrist = {r = Vector3.new(0, 0, 10)},
+                    LeftShoulder = {r = Vector3.new(14, -5, -24)},
+                    Waist = {r = Vector3.new(0, -10, -12)}
+                }
+                local punch = {
+                    RightShoulder = {r = Vector3.new(68, 0, -5)},
+                    RightElbow = {r = Vector3.new(0, 0, -5)},
+                    RightWrist = {r = Vector3.new(0, 0, 3)},
+                    LeftShoulder = {r = Vector3.new(-10, 0, -16)},
+                    Waist = {r = Vector3.new(0, 16, 7)},
+                    Neck = {r = Vector3.new(0, -4, 0)}
+                }
+                frames(5, function(frame, alpha)
+                    local data = {}
+                    for key, goal in pairs(punch) do
+                        local from = windup[key] or {r = Vector3.zero}
+                        data[key] = {r = from.r:Lerp(goal.r, alpha)}
+                    end
+                    setPose(data)
+                end)
+                local panel = shellModel:FindFirstChild("LeftRail") or shellModel:FindFirstChild("RightRail")
+                if panel and panel:IsA("BasePart") then
+                    panel.CFrame = panel.CFrame * CFrame.new(-0.65, 0, 0) * CFrame.Angles(0, 0, math.rad(10))
+                end
+                dustBurst(shellCenter + Vector3.new(0, 0.8, 0), 16)
+                cameraShot(cameraPunch,
+                    CFrame.lookAt(root.Position + sideDirection * 1.6 + Vector3.new(0, 1.4, 2.0),
+                        shellCenter + Vector3.new(0, 2.7, 0)), 4, 39, 37)
+
+                -- The entire chamber falls 90 degrees onto its side toward the
+                -- player. Pivot is the far bottom edge, not the model center.
+                -- The player crouches in place as the chamber lands beside/over
+                -- the character's silhouette; it never springs back upright.
+                local fallPivot = shellStart * CFrame.new(-3, -0.1, 0)
+                local fallRotation = CFrame.Angles(0, 0, -math.rad(90))
+                local fallenCF = fallPivot * fallRotation * fallPivot:Inverse() * shellStart
+                local crouchPose = {
+                    RightShoulder = {r = Vector3.new(12, 0, 48)},
+                    LeftShoulder = {r = Vector3.new(28, 0, -42)},
+                    RightElbow = {r = Vector3.new(0, 0, -62)},
+                    LeftElbow = {r = Vector3.new(0, 0, -50)},
+                    RightHip = {r = Vector3.new(-58, 0, 0)},
+                    LeftHip = {r = Vector3.new(-58, 0, 0)},
+                    RightKnee = {r = Vector3.new(82, 0, 0)},
+                    LeftKnee = {r = Vector3.new(82, 0, 0)},
+                    Waist = {r = Vector3.new(24, 0, 0)},
+                    Neck = {r = Vector3.new(-10, 0, 0)}
+                }
+                local fallingCamFrom = CFrame.lookAt(
+                    shellCenter + sideDirection * 4.4 + Vector3.new(0, 2.2, 3.0),
+                    shellCenter + Vector3.new(0, 2.8, 0))
+                local fallingCamTo = CFrame.lookAt(
+                    shellCenter + sideDirection * 3.1 + Vector3.new(0, 1.6, 2.2),
+                    shellCenter + sideDirection * 1.2 + Vector3.new(0, 1.4, 0))
+                frames(18, function(frame, alpha)
+                    local angle = math.rad(90) * alpha
+                    shellModel:PivotTo(fallPivot * CFrame.Angles(0, 0, -angle) * fallPivot:Inverse() * shellStart)
+                    local crouchAlpha = math.min(1, alpha * 1.5)
+                    local poseData = {}
+                    for key, data in pairs(crouchPose) do
+                        poseData[key] = {r = data.r * crouchAlpha}
+                    end
+                    setPose(poseData)
+                    local camPos = fallingCamFrom.Position:Lerp(fallingCamTo.Position, alpha)
+                    local camLook = fallingCamFrom.LookVector:Lerp(fallingCamTo.LookVector, alpha).Unit
+                    deleteCamera.CFrame = CFrame.lookAt(camPos, camPos + camLook)
+                    deleteCamera.FieldOfView = 37
+                end)
+                shellModel:PivotTo(fallenCF)
+                dustBurst(shellCenter + sideDirection * 2.5 + Vector3.new(0, 0.25, 0), 24)
+                closeShot(shellCenter + sideDirection * 3.2 + Vector3.new(0, 1.35, 2.0),
+                    shellCenter + sideDirection * 1.0 + Vector3.new(0, 1.2, 0), 35)
+                task.wait(FRAME * 4)
+
+                -- Stay crouched. Reach down, grip the clone's forearm, and
+                -- pull the clone out by that arm with a direct frame-by-frame
+                -- body path. No snap-back or floating whole-body tween.
+                if occupant and occupantRoot then
+                    for _, part in ipairs(occupant:GetDescendants()) do
+                        if part:IsA("BasePart") then
+                            part.Anchored = true
+                            part.CanCollide = false
+                            part.CanTouch = false
+                            part.CanQuery = false
+                        end
+                    end
+                    local armJoint, armBase
+                    for _, joint in ipairs(occupant:GetDescendants()) do
+                        if joint:IsA("Motor6D") and
+                            (joint.Name == "RightShoulder" or joint.Name == "Right Shoulder") then
+                            armJoint, armBase = joint, joint.C0
+                            break
+                        end
+                    end
+                    if armJoint then
+                        armJoint.C0 = armBase * CFrame.Angles(math.rad(-48), 0, math.rad(-32))
+                    end
+                    local grabStart = CFrame.lookAt(
+                        occupantRoot.Position + Vector3.new(0, -0.4, 0),
+                        occupantRoot.Position + Vector3.new(0, 0, 4))
+                    local pullEnd = CFrame.lookAt(
+                        shellCenter + sideDirection * 2.0 + Vector3.new(0, 0.1, 0),
+                        shellCenter + sideDirection * 5.0)
+                    local handReach = {
+                        RightShoulder = {r = Vector3.new(42, 0, -72)},
+                        RightElbow = {r = Vector3.new(0, 0, -78)},
+                        RightWrist = {r = Vector3.new(0, 0, -12)},
+                        LeftShoulder = {r = Vector3.new(16, 0, 28)},
+                        LeftElbow = {r = Vector3.new(0, 0, -28)}
+                    }
+                    frames(7, function(frame, alpha)
+                        local data = {}
+                        for key, goal in pairs(handReach) do data[key] = {r = goal.r * alpha} end
+                        setPose(data)
+                        local p = root.Position + root.CFrame.LookVector * (1.2 + alpha * 0.7)
+                        local camPos = p + Vector3.new(2.0, 1.4, 2.6)
+                        deleteCamera.CFrame = CFrame.lookAt(camPos, occupantRoot.Position + Vector3.new(0, 1, 0))
+                    end)
+                    local pullFrom = occupant:GetPivot()
+                    frames(18, function(frame, alpha)
+                        local smooth = alpha * alpha * (3 - 2 * alpha)
+                        local pos = pullFrom.Position:Lerp(pullEnd.Position, smooth)
+                        local rot = pullFrom.Rotation:Lerp(pullEnd.Rotation, smooth)
+                        occupant:PivotTo(CFrame.new(pos) * rot)
+                        if armJoint and armJoint.Parent then
+                            armJoint.C0 = armBase * CFrame.Angles(
+                                math.rad(-48 - 16 * alpha), 0, math.rad(-32 + 18 * alpha))
+                        end
+                        local camPos = root.Position + Vector3.new(2.1, 1.25, 2.4)
+                        deleteCamera.CFrame = CFrame.lookAt(camPos, occupantRoot.Position + Vector3.new(0, 1.0, 0))
+                        deleteCamera.FieldOfView = 34
+                    end)
+                    occupant:PivotTo(pullEnd)
+                    dustBurst(occupantRoot.Position, 8)
+                    task.wait(FRAME * 3)
+
+                    -- Release the arm, then the stored clone gives its small
+                    -- wave before the established non-graphic dissolve.
+                    if armJoint and armJoint.Parent then
+                        frames(6, function(frame, alpha)
+                            armJoint.C0 = armBase * CFrame.Angles(math.rad(-64 + 64 * alpha), 0,
+                                math.rad(-14 + 14 * alpha))
+                        end)
+                    end
+                    local waveJoint, waveBase
+                    for _, joint in ipairs(occupant:GetDescendants()) do
+                        if joint:IsA("Motor6D") and
+                            (joint.Name == "RightShoulder" or joint.Name == "Right Shoulder") then
+                            waveJoint, waveBase = joint, joint.C0
+                            break
+                        end
+                    end
+                    closeShot(occupantRoot.Position + Vector3.new(2.2, 1.6, 2.7),
+                        occupantRoot.Position + Vector3.new(0, 1.1, 0), 34)
+                    if waveJoint then
+                        frames(18, function(frame)
+                            local phase = math.floor((frame - 1) / 3) % 2 == 0 and -1 or 1
+                            waveJoint.C0 = waveBase * CFrame.Angles(math.rad(-62), 0, math.rad(phase * 28))
+                        end)
+                        waveJoint.C0 = waveBase
+                    end
+                    animateDissolve(occupant, occupantRoot.Position)
                     occupant:Destroy()
                 end
 
