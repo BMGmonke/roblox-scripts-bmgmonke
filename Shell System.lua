@@ -1197,6 +1197,67 @@ local function makeConsciousnessEcho(source, targetCF)
     return echo
 end
 
+local function poseConsciousnessEcho(echo, phase, t)
+    -- Motor6D.Transform is authored per joint, so every limb has its own
+    -- follow-through instead of the entire silhouette rotating as one piece.
+    local pulse=math.sin(t*math.pi)
+    local beat=math.sin(t*math.pi*2)
+    for _,joint in ipairs(echo:GetDescendants()) do
+        if joint:IsA("Motor6D") then
+            local n=string.lower(joint.Name)
+            local p=joint.Part1 and string.lower(joint.Part1.Name) or ""
+            local side=(string.find(n,"left") or string.find(p,"left")) and -1 or 1
+            local x,y,z=0,0,0
+
+            if phase=="rise" then
+                if string.find(n,"shoulder") or string.find(n,"shoulder") then
+                    x=-0.28+beat*0.10
+                    z=side*(0.18+0.08*beat)
+                elseif string.find(n,"elbow") then
+                    x=-0.38+0.08*beat
+                elseif string.find(n,"wrist") then
+                    z=side*0.10*beat
+                elseif string.find(n,"hip") then
+                    x=side*(0.10+0.07*beat)
+                    z=side*0.04
+                elseif string.find(n,"knee") then
+                    x=0.22+0.10*beat
+                elseif string.find(n,"ankle") then
+                    x=-0.08
+                elseif string.find(n,"neck") then
+                    x=-0.06+0.04*beat
+                    z=0.04*beat
+                elseif string.find(n,"waist") or string.find(n,"root") then
+                    x=0.04*beat
+                end
+            else
+                local launch=pulse
+                if string.find(n,"shoulder") then
+                    x=-0.75*launch+0.16*beat
+                    z=side*(0.62*launch+0.10)
+                elseif string.find(n,"elbow") then
+                    x=0.55+0.28*launch+0.10*beat
+                elseif string.find(n,"wrist") then
+                    z=side*0.18*beat
+                elseif string.find(n,"hip") then
+                    x=0.42*launch+0.10*beat
+                    z=side*0.08
+                elseif string.find(n,"knee") then
+                    x=0.62*launch+0.12*beat
+                elseif string.find(n,"ankle") then
+                    x=-0.22*launch
+                elseif string.find(n,"neck") then
+                    x=-0.10+0.12*beat
+                    z=side*0.05*beat
+                elseif string.find(n,"waist") or string.find(n,"root") then
+                    x=-0.12*launch+0.04*beat
+                end
+            end
+            joint.Transform=CFrame.Angles(x,y,z)
+        end
+    end
+end
+
 local function transferTo(sourceShell, destination)
     if transferBusy or not destination or not destination.model or not destination.model.Parent then return end
     transferBusy=true
@@ -1282,7 +1343,7 @@ local function transferTo(sourceShell, destination)
         -- and repositioned every frame, so gravity cannot pull it back down.
         local riseStart=echoStart.Position
         local riseFinish=riseStart+Vector3.new(0,180,0)
-        local riseFrames=150
+        local riseFrames=48
         for frame=1,riseFrames do
             local t=frame/riseFrames
             local eased=t*t*(3-2*t)
@@ -1290,6 +1351,7 @@ local function transferTo(sourceShell, destination)
             local pos=riseStart:Lerp(riseFinish,eased)+transferrerPivot.RightVector*wobble
             local tilt=math.sin(t*math.pi*2)*math.rad(5)
             echo:PivotTo(CFrame.new(pos)*echoStart.Rotation*CFrame.Angles(tilt,0,math.sin(t*math.pi*2)*math.rad(3)))
+            poseConsciousnessEcho(echo,"rise",t)
             local camPos=pos-transferrerPivot.LookVector*15+Vector3.new(0,7,0)
             camera.CFrame=CFrame.lookAt(camPos,pos+Vector3.new(0,1.5,0))
             camera.FieldOfView=58-10*eased
@@ -1297,11 +1359,12 @@ local function transferTo(sourceShell, destination)
         end
 
         -- A quiet weightless suspension before the launch.
-        for frame=1,30 do
-            local t=frame/30
+        for frame=1,8 do
+            local t=frame/8
             local pos=riseFinish+transferrerPivot.RightVector*math.sin(t*math.pi*2)*0.55
                 +Vector3.new(0,math.sin(t*math.pi*2)*0.35,0)
             echo:PivotTo(CFrame.new(pos)*echoStart.Rotation*CFrame.Angles(0,math.rad(t*12),math.rad(2)))
+            poseConsciousnessEcho(echo,"rise",t)
             camera.CFrame=CFrame.lookAt(pos-transferrerPivot.LookVector*14+Vector3.new(0,6,0),pos)
             camera.FieldOfView=48
             task.wait(1/60)
@@ -1315,7 +1378,7 @@ local function transferTo(sourceShell, destination)
         local travelDir=travel.Magnitude>0.01 and travel.Unit or destinationPivot.LookVector
         local p1=p0+travelDir*math.max(18,travel.Magnitude*0.34)+Vector3.new(0,24,0)
         local p2=p3-travelDir*math.max(10,travel.Magnitude*0.18)+Vector3.new(0,62,0)
-        local tossFrames=150
+        local tossFrames=48
         for frame=1,tossFrames do
             local t=frame/tossFrames
             local inv=1-t
@@ -1325,6 +1388,7 @@ local function transferTo(sourceShell, destination)
             local roll=math.sin(t*math.pi)*math.rad(24)*(1-t*0.35)
             local pitch=math.sin(t*math.pi*2)*math.rad(8)
             echo:PivotTo(CFrame.lookAt(pos,pos+direction)*CFrame.Angles(pitch,0,roll))
+            poseConsciousnessEcho(echo,"toss",t)
             local cameraOffset=-direction*13+Vector3.new(0,5,0)
             camera.CFrame=CFrame.lookAt(pos+cameraOffset,pos+Vector3.new(0,1.4,0))
             camera.FieldOfView=48+10*math.sin(t*math.pi)
@@ -1334,8 +1398,8 @@ local function transferTo(sourceShell, destination)
         -- The echo is swallowed by the destination shell before the real body
         -- appears there. Fade the blue silhouette into the chamber.
         echo:PivotTo(destinationPivot)
-        for frame=1,24 do
-            local alpha=frame/24
+        for frame=1,10 do
+            local alpha=frame/10
             for _,part in ipairs(echo:GetDescendants()) do
                 if part:IsA("BasePart") and part.Name~="HumanoidRootPart" then
                     part.Transparency=0.38+0.62*alpha
