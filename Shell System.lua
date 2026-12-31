@@ -1338,10 +1338,13 @@ local function transferTo(sourceShell, destination)
 end
 
 function openWheel(sourceShell)
-    if transferBusy then return end
+    if transferBusy or not sourceShell or not sourceShell.model or not sourceShell.model.Parent then return end
     local available={}
-    for _,record in ipairs(shells) do if record.model.Parent then table.insert(available,record) end end
+    for _,record in ipairs(shells) do
+        if record.model and record.model.Parent then table.insert(available,record) end
+    end
     if #available==0 then return end
+
     local character=getCharacter()
     local root=getRoot(character)
     local humanoid=character and character:FindFirstChildOfClass("Humanoid")
@@ -1350,145 +1353,208 @@ function openWheel(sourceShell)
     transferBusy=true
     clearWheel()
     local oldCameraType=camera.CameraType
+    local oldCameraSubject=camera.CameraSubject
     local oldCameraCF=camera.CFrame
     local oldCameraFOV=camera.FieldOfView
     local originalPivot=character:GetPivot()
     local originalAutoRotate=humanoid.AutoRotate
     local originalPlatformStand=humanoid.PlatformStand
+    local originalWalkSpeed=humanoid.WalkSpeed
+    local originalJumpPower=humanoid.JumpPower
+    local originalJumpHeight=humanoid.JumpHeight
     local partStates={}
-    for _,part in ipairs(character:GetDescendants()) do
-        if part:IsA("BasePart") then
-            partStates[part]={anchored=part.Anchored,localTransparency=part.LocalTransparencyModifier}
+    local motorStates={}
+    for _,item in ipairs(character:GetDescendants()) do
+        if item:IsA("BasePart") then
+            partStates[item]={anchored=item.Anchored,localTransparency=item.LocalTransparencyModifier}
+        elseif item:IsA("Motor6D") then
+            motorStates[item]={transform=item.Transform}
         end
     end
+
     local entry=shellStandingPivot(character,sourceShell.cf)
     local echo=nil
-
-    -- WALK-IN: move the visible, real character continuously from their
-    -- current position to the front of the chamber. No MoveTo wait followed
-    -- by a snap/teleport: every rendered frame advances the character.
-    camera.CameraType=Enum.CameraType.Scriptable
-    camera.FieldOfView=62
-    humanoid.AutoRotate=false
-    humanoid.WalkSpeed=0
-    root.Anchored=true
-    local face=sourceShell.cf.LookVector
-    local walkStartPivot=character:GetPivot()
-    local walkStart=walkStartPivot.Position
-    local approach=sourceShell.cf:PointToWorldSpace(Vector3.new(0,0,-5.4))
-    approach=Vector3.new(approach.X,root.Position.Y,approach.Z)
-    local walkDistance=(approach-walkStart).Magnitude
-    local walkDuration=math.clamp(walkDistance/6.2,0.85,2.8)
-    local walkMotors={}
-    for _,joint in ipairs(character:GetDescendants()) do
-        if joint:IsA("Motor6D") then
-            walkMotors[joint]={base=joint.Transform,name=string.lower(joint.Name),
-                part=string.lower(joint.Part1 and joint.Part1.Name or "")}
+    local function restoreCharacter()
+        if not character.Parent then return end
+        character:PivotTo(originalPivot)
+        for part,state in pairs(partStates) do
+            if part and part.Parent then
+                part.Anchored=state.anchored
+                part.LocalTransparencyModifier=state.localTransparency
+            end
         end
+        for joint,state in pairs(motorStates) do
+            if joint and joint.Parent then joint.Transform=state.transform end
+        end
+        humanoid.AutoRotate=originalAutoRotate
+        humanoid.PlatformStand=originalPlatformStand
+        humanoid.WalkSpeed=originalWalkSpeed
+        humanoid.JumpPower=originalJumpPower
+        humanoid.JumpHeight=originalJumpHeight
     end
-    local function walkPose(phase,amount)
-        for joint,data in pairs(walkMotors) do
-            if joint.Parent then
-                local name,part=data.name,data.part
-                local side=(string.find(name,"left") or string.find(part,"left")) and -1 or 1
-                local arm=string.find(name,"shoulder") or string.find(part,"arm")
-                    or string.find(part,"hand")
-                local leg=string.find(name,"hip") or string.find(part,"leg")
-                    or string.find(part,"foot")
-                local swing=math.sin(phase+(leg and (side<0 and 0 or math.pi) or 0))
+
+    local function setPose(phase,beat,amount)
+        for joint,state in pairs(motorStates) do
+            if joint and joint.Parent then
+                local n=string.lower(joint.Name)
+                local p=string.lower(joint.Part1 and joint.Part1.Name or "")
+                local left=string.find(n,"left") or string.find(p,"left")
+                local side=left and -1 or 1
+                local arm=string.find(n,"shoulder") or string.find(p,"arm") or string.find(p,"hand")
+                local leg=string.find(n,"hip") or string.find(p,"leg") or string.find(p,"foot")
                 local x,y,z=0,0,0
-                if arm then
-                    x=0.42*swing*amount
-                    z=side*0.07*amount
-                elseif leg then
-                    x=-0.62*swing*amount
-                    z=side*0.025*amount
-                elseif string.find(name,"waist") or string.find(name,"root") then
-                    y=0.035*math.sin(phase*2)*amount
-                    z=0.025*math.cos(phase)*amount
+                if phase=="walk" then
+                    local swing=math.sin(beat+(left and 0 or math.pi))
+                    if arm then
+                        x=0.48*swing*amount
+                        z=side*0.06*amount
+                    elseif leg then
+                        x=-0.72*swing*amount
+                        z=side*0.025*amount
+                    elseif string.find(n,"waist") or string.find(n,"root") then
+                        y=0.035*math.sin(beat*2)*amount
+                        z=0.025*math.cos(beat)*amount
+                    elseif string.find(n,"neck") then
+                        x=-0.025*math.sin(beat)*amount
+                    end
+                elseif phase=="brace" then
+                    if arm then x=-0.62*amount; z=side*0.18*amount
+                    elseif leg then x=0.35*amount
+                    elseif string.find(n,"waist") then x=0.18*amount end
+                elseif phase=="jump" then
+                    if arm then x=-1.0*amount; z=side*0.34*amount
+                    elseif leg then x=0.52*amount
+                    elseif string.find(n,"waist") then x=-0.12*amount end
                 end
-                joint.Transform=data.base*CFrame.Angles(x,y,z)
+                joint.Transform=state.transform*CFrame.Angles(x,y,z)
             end
         end
     end
-    local walkElapsed=0
-    while walkElapsed<walkDuration do
-        local dt=RunService.RenderStepped:Wait()
-        walkElapsed+=dt
-        local alpha=math.clamp(walkElapsed/walkDuration,0,1)
-        local eased=alpha*alpha*(3-2*alpha)
-        local position=walkStart:Lerp(approach,eased)
-        local moveDirection=(approach-walkStart)
-        local facing=moveDirection.Magnitude>0.05 and moveDirection.Unit or -face
-        character:PivotTo(CFrame.lookAt(position,position+facing))
-        local fade=math.sin(math.pi*alpha)
-        walkPose(walkElapsed*math.pi*7,math.min(1,fade*2.4))
-        camera.CFrame=CFrame.lookAt(
-            position+face*8+Vector3.new(0,3.0,0),
-            position+face*1.8+Vector3.new(0,2.2,0)
-        )
-        camera.FieldOfView=62-2*alpha
-    end
-    character:PivotTo(CFrame.lookAt(approach,approach-face))
-    for joint,data in pairs(walkMotors) do
-        if joint.Parent then joint.Transform=data.base end
-    end
 
-    -- The character now visibly takes the final steps through the front
-    -- opening. The glass is disabled only for this passage.
-    if sourceShell.glass then sourceShell.glass.CanCollide=false end
-    local chamberStep=sourceShell.cf:PointToWorldSpace(Vector3.new(0,0,-0.65))
-    chamberStep=Vector3.new(chamberStep.X,approach.Y,chamberStep.Z)
-    local stepStart=approach
-    local stepDuration=0.72
-    local stepElapsed=0
-    while stepElapsed<stepDuration do
-        local dt=RunService.RenderStepped:Wait()
-        stepElapsed+=dt
-        local alpha=math.clamp(stepElapsed/stepDuration,0,1)
-        local eased=alpha*alpha*(3-2*alpha)
-        local p=stepStart:Lerp(chamberStep,eased)
-        character:PivotTo(CFrame.lookAt(p,p+face))
-        walkPose(stepElapsed*math.pi*8,math.sin(math.pi*alpha))
-        camera.CFrame=CFrame.lookAt(
-            p+face*6.8+Vector3.new(0,2.9,0),
-            p+face*1.5+Vector3.new(0,2.1,0)
-        )
-    end
-    for joint,data in pairs(walkMotors) do
-        if joint.Parent then joint.Transform=data.base end
-    end
-    humanoid.WalkSpeed=0
-    humanoid.AutoRotate=false
-    root.Anchored=true
-    character:PivotTo(entry)
-    local stagedPos=entry.Position
-    camera.CFrame=CFrame.lookAt(
-        stagedPos+face*7+Vector3.new(0,3.1,0),
-        stagedPos+face*2+Vector3.new(0,2.5,0)
-    )
-
-    -- Do not launch on the setup-button click. Wait for the player's real
-    -- jump input; then perform the jump and consciousness separation.
-    UserInputService.JumpRequest:Wait()
     local ok,err=pcall(function()
-        local jumpFrames=36
-        for frame=1,jumpFrames do
-            local t=frame/jumpFrames
-            local height=4.6*math.sin(math.pi*t)
-            local pitch=math.rad(-7*math.sin(math.pi*t))
-            local pivot=entry*CFrame.new(0,height,0)*CFrame.Angles(pitch,0,0)
-            character:PivotTo(pivot)
-            local p=pivot.Position
+        -- FULL REBUILT ENTRY SEQUENCE. The real avatar is visibly animated
+        -- across the floor and through the opening; there is no MoveToFinished
+        -- wait, instant chamber placement, or hidden pre-staging teleport.
+        camera.CameraType=Enum.CameraType.Scriptable
+        camera.FieldOfView=64
+        humanoid.AutoRotate=false
+        humanoid.WalkSpeed=0
+        humanoid.PlatformStand=true
+        root.Anchored=true
+
+        local shellCF=sourceShell.cf
+        local front=shellCF.LookVector
+        local right=shellCF.RightVector
+        local startPivot=character:GetPivot()
+        local startPos=startPivot.Position
+        local outside=shellCF:PointToWorldSpace(Vector3.new(0,0,-6.1))
+        outside=Vector3.new(outside.X,startPos.Y,outside.Z)
+        local distance=(outside-startPos).Magnitude
+        local duration=math.clamp(distance/5.3,1.15,3.6)
+        local elapsed=0
+        local walkPhase=0
+        local lastPos=startPos
+
+        -- Establish a camera angle that sees the player's face and the
+        -- machine opening in the same shot, then track the actual walk.
+        camera.CFrame=CFrame.lookAt(
+            startPos+front*8+Vector3.new(0,3.0,0),
+            startPos+front*1.4+Vector3.new(0,2.0,0)
+        )
+        while elapsed<duration do
+            local dt=RunService.RenderStepped:Wait()
+            elapsed+=dt
+            local a=math.clamp(elapsed/duration,0,1)
+            local eased=a*a*(3-2*a)
+            local pos=startPos:Lerp(outside,eased)
+            local delta=pos-lastPos
+            if delta.Magnitude>0.001 then walkPhase+=delta.Magnitude*2.9 end
+            local travel=outside-startPos
+            local facing=travel.Magnitude>0.05 and travel.Unit or -front
+            character:PivotTo(CFrame.lookAt(pos,pos+facing))
+            setPose("walk",walkPhase,math.min(1,math.sin(math.pi*a)*2.1+0.25))
+            local cameraShake=math.sin(walkPhase*2)*0.035
+            local camPos=pos+front*(8.0-0.8*a)+right*0.55+Vector3.new(0,3.0+cameraShake,0)
+            local look=pos+front*1.55+Vector3.new(0,2.05,0)
+            camera.CFrame=CFrame.lookAt(camPos,look)
+            camera.FieldOfView=64-3*a
+            lastPos=pos
+        end
+
+        -- Short, individually visible steps through the open front panel.
+        if sourceShell.glass then sourceShell.glass.CanCollide=false end
+        local inside=shellCF:PointToWorldSpace(Vector3.new(0,0,-0.68))
+        inside=Vector3.new(inside.X,outside.Y,inside.Z)
+        local entryStart=outside
+        local entryDuration=0.82
+        elapsed=0
+        while elapsed<entryDuration do
+            local dt=RunService.RenderStepped:Wait()
+            elapsed+=dt
+            local a=math.clamp(elapsed/entryDuration,0,1)
+            local eased=a*a*(3-2*a)
+            local pos=entryStart:Lerp(inside,eased)
+            character:PivotTo(CFrame.lookAt(pos,pos-front))
+            setPose("walk",walkPhase+elapsed*8,math.sin(math.pi*a)*0.9)
             camera.CFrame=CFrame.lookAt(
-                p-face*(6.5-0.8*math.sin(math.pi*t))+Vector3.new(0,2.8,0),
-                p+face*1.5+Vector3.new(0,1.4,0)
+                pos+front*6.6+Vector3.new(0,2.8,0),
+                pos+front*1.0+Vector3.new(0,2.0,0)
             )
-            camera.FieldOfView=58+5*math.sin(math.pi*t)
+            camera.FieldOfView=60
+        end
+
+        -- Settle inside the chamber: knees bend, shoulders tense, then the
+        -- character straightens into the jump-ready pose.
+        local settlePivot=entry
+        for frame=1,18 do
+            local a=frame/18
+            local dip=0.16*math.sin(math.pi*a)
+            character:PivotTo(settlePivot*CFrame.new(0,-dip,0))
+            setPose("brace",a*math.pi,math.sin(math.pi*a))
+            camera.CFrame=CFrame.lookAt(
+                settlePivot.Position+front*6.2+Vector3.new(0,2.65,0),
+                settlePivot.Position+front*0.8+Vector3.new(0,1.8,0)
+            )
             task.wait(1/60)
         end
         character:PivotTo(entry)
-        task.wait(0.08)
+        for joint,state in pairs(motorStates) do
+            if joint and joint.Parent then joint.Transform=state.transform end
+        end
+        camera.FieldOfView=58
+        camera.CFrame=CFrame.lookAt(
+            entry.Position+front*6.4+Vector3.new(0,2.7,0),
+            entry.Position+front*0.9+Vector3.new(0,1.9,0)
+        )
+
+        -- The player's existing Roblox jump control is the launch cue.
+        UserInputService.JumpRequest:Wait()
+
+        -- A readable anticipation beat, followed by a fast, forceful jump.
+        for frame=1,10 do
+            local a=frame/10
+            character:PivotTo(entry*CFrame.new(0,-0.22*math.sin(math.pi*a),0))
+            setPose("brace",a*math.pi,math.sin(math.pi*a))
+            camera.FieldOfView=58+2*a
+            task.wait(1/60)
+        end
+        for frame=1,26 do
+            local a=frame/26
+            local height=5.4*(a*a*(3-2*a))
+            character:PivotTo(entry*CFrame.new(0,height,0)*CFrame.Angles(math.rad(-9*math.sin(math.pi*a)),0,0))
+            setPose("jump",a*math.pi,math.sin(math.pi*a))
+            local pos=entry.Position+Vector3.new(0,height,0)
+            camera.CFrame=CFrame.lookAt(
+                pos+front*(6.4-0.8*a)+Vector3.new(0,2.5,0),
+                pos+front*0.75+Vector3.new(0,1.8,0)
+            )
+            camera.FieldOfView=60+8*math.sin(math.pi*a)
+            task.wait(1/60)
+        end
+        character:PivotTo(entry)
+        for joint,state in pairs(motorStates) do
+            if joint and joint.Parent then joint.Transform=state.transform end
+        end
 
         local parked=cloneBody(character,entry,true)
         if parked then
@@ -1501,7 +1567,6 @@ function openWheel(sourceShell)
 
         echo=makeConsciousnessEcho(character,entry)
         if not echo then error("Could not create consciousness echo") end
-        humanoid.PlatformStand=true
         for _,part in ipairs(character:GetDescendants()) do
             if part:IsA("BasePart") then
                 part.Anchored=true
@@ -1509,20 +1574,23 @@ function openWheel(sourceShell)
             end
         end
 
-        -- Consciousness tears upward out of the chamber in a sharp launch,
-        -- with a short acceleration beat rather than a slow ease-in/ease-out.
-        local p0=entry.Position+Vector3.new(0,1.2,0)
-        local p1=p0+Vector3.new(0,68,0)
-        for frame=1,54 do
-            local t=frame/54
-            local eased=t*t*(3-2*t)
-            local pos=p0:Lerp(p1,eased)
-            local roll=math.rad(9*math.sin(t*math.pi*4)*(1-t))
-            local yaw=math.rad(5*math.sin(t*math.pi*2))
-            echo:PivotTo(CFrame.new(pos)*entry.Rotation*CFrame.Angles(math.rad(8*math.sin(t*math.pi*3)),yaw,roll))
-            poseConsciousnessEcho(echo,"rise",t)
-            camera.CFrame=CFrame.lookAt(pos+Vector3.new(0,1,16-4*t),pos+Vector3.new(0,1.5,0))
-            camera.FieldOfView=63-8*eased
+        -- New launch choreography: three accelerating upward beats, a brief
+        -- overshoot, then a visible loss of balance before the hover settles.
+        local launchStart=entry.Position+Vector3.new(0,1.0,0)
+        local launchHeight=72
+        for frame=1,66 do
+            local a=frame/66
+            local eased=a*a*(2-a)
+            local height=launchHeight*eased
+            local sideDrift=math.sin(a*math.pi*3)*1.1
+            local pos=launchStart+Vector3.new(sideDrift,height,0)
+            local pitch=math.rad(8*math.sin(a*math.pi*5))
+            local roll=math.rad(13*math.sin(a*math.pi*7)*(1-a*0.45))
+            echo:PivotTo(CFrame.new(pos)*entry.Rotation*CFrame.Angles(pitch,0,roll))
+            poseConsciousnessEcho(echo,"rise",a)
+            local camPos=pos+front*(15-5*a)+Vector3.new(0,3.5,0)
+            camera.CFrame=CFrame.lookAt(camPos,pos+Vector3.new(0,1.3,0))
+            camera.FieldOfView=68-13*a
             task.wait(1/60)
         end
         pendingConsciousness={
@@ -1532,28 +1600,20 @@ function openWheel(sourceShell)
             oldCameraType=oldCameraType,oldCameraCF=oldCameraCF,oldCameraFOV=oldCameraFOV
         }
     end)
+
     if not ok then
-        warn("[SXB Shells] Walk-in/jump/launch recovered:",err)
+        warn("[SXB Shells] Rebuilt entry sequence recovered:",err)
         if echo and echo.Parent then echo:Destroy() end
-        character:PivotTo(originalPivot)
-        for part,v in pairs(partStates) do
-            if part and part.Parent then
-                part.Anchored=v.anchored
-                part.LocalTransparencyModifier=v.localTransparency
-            end
-        end
-        humanoid.AutoRotate=originalAutoRotate
-        humanoid.PlatformStand=originalPlatformStand
+        restoreCharacter()
         camera.CameraType=oldCameraType
-        camera.CameraSubject=humanoid
+        camera.CameraSubject=oldCameraSubject or humanoid
         camera.CFrame=oldCameraCF
         camera.FieldOfView=oldCameraFOV
         transferBusy=false
         return
     end
 
-    -- Cinematic composition: the consciousness stays on the LEFT, upright,
-    -- facing the camera. The actual radial shell wheel occupies the RIGHT.
+    -- Hover shot: keep the consciousness on the LEFT, facing the lens.
     task.spawn(function()
         local tick=0
         while pendingConsciousness and pendingConsciousness.echo do
@@ -1561,13 +1621,17 @@ function openWheel(sourceShell)
             local st=pendingConsciousness
             local t=tick/60
             local center=st.echo:GetPivot().Position
-            local camPos=center+Vector3.new(0,1.2,22)
+            local camPos=center+Vector3.new(0,1.25,22)
             local camCF=CFrame.lookAt(camPos,center+Vector3.new(0,1.2,0))
-            local right=camCF.RightVector
+            local rightVector=camCF.RightVector
             local bob=Vector3.new(math.sin(t*1.35)*0.10,math.sin(t*2.0)*0.18,math.cos(t*1.1)*0.08)
-            local echoPos=center-right*5+bob
+            local echoPos=center-rightVector*5+bob
             local facing=CFrame.lookAt(echoPos,camPos)
-            local balance=CFrame.Angles(math.rad(3*math.sin(t*1.7)),math.rad(2*math.sin(t*0.9)),math.rad(5*math.sin(t*1.45)))
+            local balance=CFrame.Angles(
+                math.rad(3.5*math.sin(t*1.7)),
+                math.rad(2.5*math.sin(t*0.9)),
+                math.rad(6*math.sin(t*1.45))
+            )
             st.echo:PivotTo(facing*balance)
             poseConsciousnessEcho(st.echo,"float",t)
             camera.CFrame=camCF
@@ -1736,7 +1800,6 @@ function openWheel(sourceShell)
     TweenService:Create(wheelFrame,TweenInfo.new(0.72,Enum.EasingStyle.Back,Enum.EasingDirection.Out),{
         Position=UDim2.new(wheelTargetX,0,0.5,0)
     }):Play()
-end
 -- Re-create the tools after respawn; the active shell body remains client-side.
 local function giveTools()
     makeTool("Full Shell", Color3.fromRGB(70, 180, 220))
