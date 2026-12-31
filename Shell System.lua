@@ -1646,25 +1646,17 @@ function openWheel(sourceShell)
     wheelGui.ResetOnSpawn=false
     wheelGui.Parent=playerGui
 
-    local dim=Instance.new("Frame")
-    dim.Name="Backdrop"
-    dim.Size=UDim2.fromScale(1,1)
-    dim.BackgroundColor3=Color3.fromRGB(3,7,15)
-    dim.BackgroundTransparency=0.22
-    dim.BorderSizePixel=0
-    dim.Parent=wheelGui
-
     wheelFrame=Instance.new("Frame")
     wheelFrame.Name="ActualShellWheel"
     wheelFrame.AnchorPoint=Vector2.new(0.5,0.5)
-    wheelFrame.Size=UDim2.fromOffset(500,500)
+    wheelFrame.Size=UDim2.fromOffset(390,410)
     wheelFrame.Position=UDim2.new(1.35,0,0.5,0)
     wheelFrame.BackgroundTransparency=1
     wheelFrame.Parent=wheelGui
     local wheelScale=Instance.new("UIScale")
-    wheelScale.Scale=math.max(0.62,math.min(1,camera.ViewportSize.X/620))
+    wheelScale.Scale=math.max(0.55,math.min(0.82,camera.ViewportSize.X/900))
     wheelScale.Parent=wheelFrame
-    local wheelTargetX=camera.ViewportSize.X<700 and 0.64 or 0.77
+    local wheelTargetX=camera.ViewportSize.X<700 and 0.68 or 0.76
 
     local heading=Instance.new("TextLabel")
     heading.BackgroundTransparency=1
@@ -1689,8 +1681,8 @@ function openWheel(sourceShell)
     local disc=Instance.new("Frame")
     disc.Name="WheelDisc"
     disc.AnchorPoint=Vector2.new(0.5,0.5)
-    disc.Position=UDim2.fromScale(0.5,0.57)
-    disc.Size=UDim2.fromOffset(420,420)
+    disc.Position=UDim2.fromScale(0.5,0.56)
+    disc.Size=UDim2.fromOffset(320,320)
     disc.BackgroundColor3=Color3.fromRGB(13,25,39)
     disc.BackgroundTransparency=0.08
     disc.BorderSizePixel=0
@@ -1703,13 +1695,30 @@ function openWheel(sourceShell)
     discStroke.Thickness=3
     discStroke.Parent=disc
 
+    -- Radial separators turn the circular selector into distinct wheel slices.
+    local sliceCount=#available
+    for sliceIndex=1,sliceCount do
+        local boundaryAngle=(-math.pi/2)+(sliceIndex-1)*(2*math.pi/math.max(sliceCount,1))
+        local spoke=Instance.new("Frame")
+        spoke.Name="SliceDivider_"..sliceIndex
+        spoke.AnchorPoint=Vector2.new(0,0.5)
+        spoke.Position=UDim2.fromScale(0.5,0.5)
+        spoke.Size=UDim2.fromOffset(151,2)
+        spoke.Rotation=math.deg(boundaryAngle)
+        spoke.BackgroundColor3=Color3.fromRGB(65,145,180)
+        spoke.BackgroundTransparency=0.18
+        spoke.BorderSizePixel=0
+        spoke.ZIndex=1
+        spoke.Parent=disc
+    end
+
     local inner=Instance.new("Frame")
     inner.AnchorPoint=Vector2.new(0.5,0.5)
     inner.Position=UDim2.fromScale(0.5,0.5)
-    inner.Size=UDim2.fromOffset(142,142)
+    inner.Size=UDim2.fromOffset(96,96)
     inner.BackgroundColor3=Color3.fromRGB(5,13,24)
     inner.BorderSizePixel=0
-    inner.Parent=disc
+    inner.ZIndex=3\n    inner.Parent=disc
     local innerCorner=Instance.new("UICorner")
     innerCorner.CornerRadius=UDim.new(1,0)
     innerCorner.Parent=inner
@@ -1727,19 +1736,19 @@ function openWheel(sourceShell)
     hub.Parent=inner
 
     local count=#available
-    local radius=157
+    local radius=112
     for index,record in ipairs(available) do
         local angle=(-math.pi/2)+(index-1)*(2*math.pi/math.max(count,1))
-        local x=0.5+math.cos(angle)*radius/420
-        local y=0.5+math.sin(angle)*radius/420
+        local x=0.5+math.cos(angle)*radius/320
+        local y=0.5+math.sin(angle)*radius/320
         local node=Instance.new("Frame")
         node.Name="WheelNode_"..record.id
         node.AnchorPoint=Vector2.new(0.5,0.5)
         node.Position=UDim2.fromScale(x,y)
-        node.Size=UDim2.fromOffset(112,112)
+        node.Size=UDim2.fromOffset(78,78)
         node.BackgroundColor3=Color3.fromRGB(20,38,55)
         node.BorderSizePixel=0
-        node.Parent=disc
+        node.ZIndex=2\n        node.Parent=disc
         local nodeCorner=Instance.new("UICorner")
         nodeCorner.CornerRadius=UDim.new(1,0)
         nodeCorner.Parent=node
@@ -1750,8 +1759,8 @@ function openWheel(sourceShell)
 
         local viewport=Instance.new("ViewportFrame")
         viewport.Name="ShellPreview"
-        viewport.Position=UDim2.fromOffset(7,7)
-        viewport.Size=UDim2.fromOffset(98,78)
+        viewport.Position=UDim2.fromOffset(5,5)
+        viewport.Size=UDim2.fromOffset(68,52)
         viewport.BackgroundColor3=Color3.fromRGB(8,16,27)
         viewport.BackgroundTransparency=0.08
         viewport.BorderSizePixel=0
@@ -1760,12 +1769,12 @@ function openWheel(sourceShell)
 
         local label=Instance.new("TextLabel")
         label.BackgroundTransparency=1
-        label.Position=UDim2.fromOffset(2,85)
-        label.Size=UDim2.new(1,-4,0,20)
+        label.Position=UDim2.fromOffset(1,57)
+        label.Size=UDim2.new(1,-2,0,16)
         label.Font=Enum.Font.GothamBold
         label.Text=("SHELL %03d"):format(record.id)
         label.TextColor3=Color3.fromRGB(235,247,255)
-        label.TextSize=10
+        label.TextSize=8
         label.Parent=node
 
         local hit=Instance.new("TextButton")
