@@ -1364,40 +1364,14 @@ function openWheel(sourceShell)
     local entry=shellStandingPivot(character,sourceShell.cf)
     local echo=nil
 
-    -- First interaction only stages the player. The actual jump is a separate
-    -- Roblox jump-button action, which is what starts the flight sequence.
-    local setupGui=Instance.new("ScreenGui")
-    setupGui.Name="SXB_JumpToFly"
-    setupGui.ResetOnSpawn=false
-    setupGui.IgnoreGuiInset=true
-    setupGui.Parent=playerGui
-    local setupButton=Instance.new("TextButton")
-    setupButton.Name="JumpToFly"
-    setupButton.AnchorPoint=Vector2.new(0.5,0.5)
-    setupButton.Position=UDim2.fromScale(0.5,0.82)
-    setupButton.Size=UDim2.fromOffset(230,58)
-    setupButton.BackgroundColor3=Color3.fromRGB(20,105,145)
-    setupButton.BorderSizePixel=0
-    setupButton.Font=Enum.Font.GothamBold
-    setupButton.Text="JUMP TO FLY"
-    setupButton.TextColor3=Color3.new(1,1,1)
-    setupButton.TextSize=20
-    setupButton.Parent=setupGui
-    local setupCorner=Instance.new("UICorner")
-    setupCorner.CornerRadius=UDim.new(0,12)
-    setupCorner.Parent=setupButton
-
-    setupButton.Activated:Wait()
-    setupGui:Destroy()
-
+    -- The existing Roblox jump control is used later; do not create a
+    -- replacement button or disable the player's jump settings.
     -- WALK-IN: keep the real character visible and moving before entering the
     -- chamber. The old sequence froze the player and teleported straight inside.
     camera.CameraType=Enum.CameraType.Scriptable
     camera.FieldOfView=62
     humanoid.AutoRotate=true
     humanoid.WalkSpeed=10
-    humanoid.JumpPower=0
-    humanoid.JumpHeight=0
     local face=sourceShell.cf.LookVector
     local approach=sourceShell.cf:PointToWorldSpace(Vector3.new(0,0,-5.4))
     local walkStart=os.clock()
@@ -1410,7 +1384,7 @@ function openWheel(sourceShell)
     while not walkDone and os.clock()-walkStart<3.2 do
         local p=root.Position
         camera.CFrame=CFrame.lookAt(
-            p-face*8+Vector3.new(0,3.0,0),
+            p+face*8+Vector3.new(0,3.0,0),
             p+face*1.8+Vector3.new(0,2.2,0)
         )
         task.wait(1/60)
@@ -1429,7 +1403,7 @@ function openWheel(sourceShell)
         local p=stepStart:Lerp(chamberStep,eased)
         character:PivotTo(CFrame.lookAt(p,p+face))
         camera.CFrame=CFrame.lookAt(
-            p-face*6.8+Vector3.new(0,2.9,0),
+            p+face*6.8+Vector3.new(0,2.9,0),
             p+face*1.5+Vector3.new(0,2.1,0)
         )
         task.wait(1/60)
@@ -1440,7 +1414,7 @@ function openWheel(sourceShell)
     character:PivotTo(entry)
     local stagedPos=entry.Position
     camera.CFrame=CFrame.lookAt(
-        stagedPos-face*7+Vector3.new(0,3.1,0),
+        stagedPos+face*7+Vector3.new(0,3.1,0),
         stagedPos+face*2+Vector3.new(0,2.5,0)
     )
 
