@@ -448,7 +448,7 @@ local function makeTool(name, color)
                 local recoveryPivot=char:GetPivot()
                 local blackoutGui=nil
                 local cinematicOk,cinematicError=pcall(function()
-                -- DELETE CINEMATIC V3: authored frame-by-frame with per-frame floor-contact solving.
+                -- DELETE CINEMATIC V4: full frame-authored choreography with geometric floor-contact solving.
                 -- The shell is never cloned; its occupant follows the same rigid transform until pulled free.
                 local sideDirection = shellStart.RightVector
                 local forwardDirection = shellStart.LookVector
