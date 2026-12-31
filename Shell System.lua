@@ -331,37 +331,12 @@ local function transferTo(sourceShell, destination)
         return
     end
 
-    -- Save the exact current pose and prepare a parked copy without installing it yet.
+    -- Capture the source pose, then move the REAL character first.
     local oldPivot = character:GetPivot()
     local destinationPivot = shellStandingPivot(character, destination.cf)
-    local parkedCopy = cloneBody(character, oldPivot, true)
-    if not parkedCopy then
-        transferBusy = false
-        return
-    end
-    parkedCopy.Name = "ParkedCopy_" .. player.UserId
 
-    -- Camera transition while the real character remains at the source.
-    camera.CameraType = Enum.CameraType.Scriptable
-    local target = destination.model.PrimaryPart
-    if target then
-        local skyCF = CFrame.lookAt(target.Position + Vector3.new(0, 150, 0), target.Position)
-        local rise = TweenService:Create(camera, TweenInfo.new(0.9, Enum.EasingStyle.Quad, Enum.EasingDirection.InOut), {
-            CFrame = skyCF
-        })
-        rise:Play()
-        rise.Completed:Wait()
-
-        local diveCF = CFrame.lookAt(target.Position + Vector3.new(0, 7, 13), target.Position + Vector3.new(0, 2, 0))
-        local dive = TweenService:Create(camera, TweenInfo.new(1.15, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {
-            CFrame = diveCF
-        })
-        dive:Play()
-        dive.Completed:Wait()
-    end
-
-    -- FIRST: move the actual Player.Character into the destination's interior pose.
-    -- Occupant/body records are deliberately untouched until after this PivotTo.
+    -- FIRST: teleport the actual Player.Character into the destination shell.
+    -- No body copy is created, parented, or removed before this move.
     character:PivotTo(destinationPivot)
     characterRoot.AssemblyLinearVelocity = Vector3.zero
     characterRoot.AssemblyAngularVelocity = Vector3.zero
@@ -372,17 +347,22 @@ local function transferTo(sourceShell, destination)
         end
     end
 
-    -- SECOND: install the saved copy at the exact source pose.
-    if sourceShell and sourceShell.model.Parent then
-        if sourceShell.occupant then sourceShell.occupant:Destroy() end
-        parkedCopy.Parent = sourceShell.model
-        sourceShell.occupant = parkedCopy
-        sourceShell.occupantHumanoid = parkedCopy:FindFirstChildOfClass("Humanoid")
-    else
-        parkedCopy.Parent = shellFolder
+    -- SECOND: only after the real character has arrived, make a frozen visual
+    -- copy and place it at the exact position the player just left.
+    local parkedCopy = cloneBody(character, oldPivot, true)
+    if parkedCopy then
+        parkedCopy.Name = "ParkedCopy_" .. player.UserId
+        if sourceShell and sourceShell.model.Parent then
+            if sourceShell.occupant then sourceShell.occupant:Destroy() end
+            parkedCopy.Parent = sourceShell.model
+            sourceShell.occupant = parkedCopy
+            sourceShell.occupantHumanoid = parkedCopy:FindFirstChildOfClass("Humanoid")
+        else
+            parkedCopy.Parent = shellFolder
+        end
     end
 
-    -- THIRD: remove the destination's old display copy. It is never possessed.
+    -- THIRD: clear the destination's old display body after arrival.
     if destination.occupant then
         destination.occupant:Destroy()
         destination.occupant = nil
