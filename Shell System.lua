@@ -702,6 +702,8 @@ local function makeTool(name, color)
                         dustBurst(blast.Position,28)
                     end
                 end)
+                root.AssemblyLinearVelocity=Vector3.zero
+                root.AssemblyAngularVelocity=Vector3.zero
 
                 -- 08 / BLACKOUT AND REVEAL: hold complete black, then reveal the wreck before the rescue.
                 local blackoutGui=Instance.new("ScreenGui")
@@ -736,6 +738,8 @@ local function makeTool(name, color)
                     cameraAt(8.8-i*0.12,3.1-i*0.04,6.8-i*0.12,2.0,1.4,0,56)
                     task.wait(FRAME)
                 end
+                root.AssemblyLinearVelocity=Vector3.zero
+                root.AssemblyAngularVelocity=Vector3.zero
 
                 -- 10 / KNEEL AND REACH: lower the body before extending toward the parked clone.
                 local crouchRows={
