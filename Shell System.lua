@@ -381,66 +381,76 @@ local function transferTo(sourceShell, destination)
     transferBusy = true
     clearWheel()
 
-    local current = activeBody or getCharacter()
-    if not current then transferBusy = false return end
+    -- Always move the real Player.Character. Shell occupants are only parked visual copies.
+    local character = getCharacter()
+    local characterRoot = getRoot(character)
+    local characterHumanoid = character and character:FindFirstChildOfClass("Humanoid")
+    if not character or not characterRoot or not characterHumanoid then
+        transferBusy = false
+        return
+    end
 
-    local destinationBody = destination.occupant
-    if destinationBody then
+    local oldPivot = character:GetPivot()
+    local parkedCopy = cloneBody(character, oldPivot, true)
+    if not parkedCopy then
+        transferBusy = false
+        return
+    end
+
+    -- Leave a stationary copy exactly where the player was standing.
+    if sourceShell and sourceShell.model.Parent then
+        if sourceShell.occupant then sourceShell.occupant:Destroy() end
+        parkedCopy.Name = "ParkedCopy_" .. player.UserId
+        parkedCopy.Parent = sourceShell.model
+        sourceShell.occupant = parkedCopy
+        sourceShell.occupantHumanoid = parkedCopy:FindFirstChildOfClass("Humanoid")
+    else
+        parkedCopy.Name = "ParkedCopy_" .. player.UserId
+        parkedCopy.Parent = shellFolder
+    end
+
+    -- The destination's old display copy is discarded; it is never possessed.
+    if destination.occupant then
+        destination.occupant:Destroy()
         destination.occupant = nil
         destination.occupantHumanoid = nil
-    else
-        destinationBody = cloneBody(current, destination.cf * CFrame.new(0, 1.2, 0), true)
-        if destinationBody then destinationBody.Parent = destination.model end
-    end
-    if not destinationBody then
-        transferBusy = false
-        return
     end
 
-    if sourceShell and sourceShell ~= destination then
-        if current == getCharacter() then
-            -- Never reparent the real Player.Character; keep a local stored copy in the source shell.
-            local storedBody = cloneBody(current, sourceShell.cf * CFrame.new(0, 1.2, 0), true)
-            if storedBody then
-                if sourceShell.occupant then sourceShell.occupant:Destroy() end
-                storedBody.Parent = sourceShell.model
-                sourceShell.occupant = storedBody
-                sourceShell.occupantHumanoid = storedBody:FindFirstChildOfClass("Humanoid")
-            end
-        else
-            storeBodyInShell(sourceShell, current)
-        end
-    elseif not sourceShell and current ~= getCharacter() then
-        current:Destroy()
-    end
-
-    if current == getCharacter() then
-        for _, d in ipairs(current:GetDescendants()) do
-            if d:IsA("BasePart") then d.LocalTransparencyModifier = 1 end
-        end
-    end
-
-    local destinationHum = destinationBody:FindFirstChildOfClass("Humanoid")
-    if not destinationHum then
-        destinationBody:Destroy()
-        transferBusy = false
-        return
-    end
-    for _, d in ipairs(destinationBody:GetDescendants()) do
-        if d:IsA("BasePart") then
-            d.Anchored = true
-            d.CanCollide = false
-            d.Transparency = math.max(0, d.Transparency)
-        end
-    end
-
+    local destinationPivot = destination.cf * CFrame.new(0, 1.2, 0)
     camera.CameraType = Enum.CameraType.Scriptable
-    flyCameraToShell(destination, destinationBody)
-    if not startControlling(destinationBody) then
-        camera.CameraType = Enum.CameraType.Custom
-        transferBusy = false
-        return
+    local target = destination.model.PrimaryPart
+    if target then
+        local skyCF = CFrame.lookAt(target.Position + Vector3.new(0, 150, 0), target.Position)
+        local rise = TweenService:Create(camera, TweenInfo.new(0.9, Enum.EasingStyle.Quad, Enum.EasingDirection.InOut), {
+            CFrame = skyCF
+        })
+        rise:Play()
+        rise.Completed:Wait()
+
+        local diveCF = CFrame.lookAt(target.Position + Vector3.new(0, 7, 13), target.Position + Vector3.new(0, 2, 0))
+        local dive = TweenService:Create(camera, TweenInfo.new(1.15, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {
+            CFrame = diveCF
+        })
+        dive:Play()
+        dive.Completed:Wait()
     end
+
+    -- Reposition the actual character, then restore normal Roblox character control.
+    character:PivotTo(destinationPivot)
+    characterRoot.AssemblyLinearVelocity = Vector3.zero
+    characterRoot.AssemblyAngularVelocity = Vector3.zero
+    for _, d in ipairs(character:GetDescendants()) do
+        if d:IsA("BasePart") then
+            d.LocalTransparencyModifier = 0
+            d.Anchored = false
+        end
+    end
+    activeBody = nil
+    activeHumanoid = nil
+    if activeMoveConnection then activeMoveConnection:Disconnect(); activeMoveConnection = nil end
+    if activeJumpConnection then activeJumpConnection:Disconnect(); activeJumpConnection = nil end
+    camera.CameraType = Enum.CameraType.Custom
+    camera.CameraSubject = characterHumanoid
     currentShell = destination
     transferBusy = false
 end
