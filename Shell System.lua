@@ -558,10 +558,10 @@ local function makeTool(name, color)
                         deleteCamera.CFrame=deleteCamera.CFrame*CFrame.new(shake,0,0)
                     end
                 end)
-                dustBurst(shellCenter+Vector3.new(0,1.1,0),18)
+                dustBurst(shellCenter+sideDirection*2.8+Vector3.new(0,1.1,0),18)
                 task.wait(0.08)
 
-                -- 04 / TOPPLE: accelerate from the hit, pass the balance point, then settle onto the broad side.
+                -- 04 / TOPPLE: accelerate from the hit, pass the balance point, then settle onto its side.
                 -- The pivot is the outer bottom edge of the base; the base itself therefore lands on the floor.
                 -- Rotate around the lower outer edge, then solve the lowest world-space
                 -- corner of every machine part on every authored frame. This keeps the
@@ -700,6 +700,21 @@ local function makeTool(name, color)
                 end)
                 task.wait(0.10)
 
+                -- The blackout layer is ready before the leap so the blast can trigger it immediately.
+                local blackoutGui=Instance.new("ScreenGui")
+                blackoutGui.Name="SXB_DeleteBlackout"
+                blackoutGui.IgnoreGuiInset=true
+                blackoutGui.DisplayOrder=100000
+                blackoutGui.ResetOnSpawn=false
+                blackoutGui.Parent=playerGui
+                local blackout=Instance.new("Frame")
+                blackout.Name="Black"
+                blackout.Size=UDim2.fromScale(1,1)
+                blackout.BackgroundColor3=Color3.new(0,0,0)
+                blackout.BackgroundTransparency=1
+                blackout.BorderSizePixel=0
+                blackout.Parent=blackoutGui
+
                 -- 07 / LEAP: crouch, launch away from the burning wreck, and clear the blast.
                 local leapOrigin=char:GetPivot()
                 local leapRows={
@@ -742,28 +757,17 @@ local function makeTool(name, color)
                         blast.DestroyJointRadiusPercent=0
                         blast.Parent=Workspace
                         dustBurst(blast.Position,28)
+                        task.spawn(function()
+                            playRows({0.72,0.44,0.18,0,0},function(v)
+                                blackout.BackgroundTransparency=v
+                            end)
+                        end)
                     end
                 end)
                 root.AssemblyLinearVelocity=Vector3.zero
                 root.AssemblyAngularVelocity=Vector3.zero
 
-                -- 08 / BLACKOUT AND REVEAL: hold complete black, then reveal the wreck before the rescue.
-                local blackoutGui=Instance.new("ScreenGui")
-                blackoutGui.Name="SXB_DeleteBlackout"
-                blackoutGui.IgnoreGuiInset=true
-                blackoutGui.DisplayOrder=100000
-                blackoutGui.ResetOnSpawn=false
-                blackoutGui.Parent=playerGui
-                local blackout=Instance.new("Frame")
-                blackout.Name="Black"
-                blackout.Size=UDim2.fromScale(1,1)
-                blackout.BackgroundColor3=Color3.new(0,0,0)
-                blackout.BackgroundTransparency=1
-                blackout.BorderSizePixel=0
-                blackout.Parent=blackoutGui
-                playRows({0.82,0.64,0.45,0.27,0.10,0,0,0},function(v)
-                    blackout.BackgroundTransparency=v
-                end)
+                -- 08 / REVEAL: the blast-triggered blackout has already completed; hold, then reveal.
                 task.wait(0.42)
                 cameraAt(9.0,3.8,7.0,2.5,1.0,0,57)
                 playRows({0,0.08,0.20,0.36,0.54,0.72,0.88,1},function(v)
