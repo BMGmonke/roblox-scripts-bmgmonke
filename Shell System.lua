@@ -1549,27 +1549,45 @@ function openWheel(sourceShell)
 
         echo=makeConsciousnessEcho(character,entry)
         if not echo then error("Could not create consciousness echo") end
-        for _,part in ipairs(character:GetDescendants()) do
-            if part:IsA("BasePart") then
-                part.Anchored=true
-                part.LocalTransparencyModifier=1
+
+        -- Extraction is staged in front of the still-visible avatar. The
+        -- independent pieces peel away first; only then does the body fade.
+        local extractionFrames=42
+        local launchOrigin=entry.Position+Vector3.new(0,1.15,0)
+        for frame=1,extractionFrames do
+            local a=frame/extractionFrames
+            local lift=9*(a*a*(3-2*a))
+            local peel=math.sin(a*math.pi*0.5)
+            local pos=launchOrigin+Vector3.new(0,lift,0)
+            local pitch=math.rad(-7+10*a)
+            local roll=math.rad(9*math.sin(a*math.pi*2))
+            echo:PivotTo(CFrame.new(pos)*entry.Rotation*CFrame.Angles(pitch,0,roll))
+            poseConsciousnessEcho(echo,"rise",a)
+            for part,state in pairs(partStates) do
+                if part and part.Parent then
+                    part.Anchored=true
+                    part.LocalTransparencyModifier=math.clamp((a-0.18)/0.82,0,1)
+                end
             end
+            local camPos=entry.Position+front*(10-2*a)+Vector3.new(0,3.1+lift*0.22,0)
+            camera.CFrame=CFrame.lookAt(camPos,pos+Vector3.new(0,1.0,0))
+            camera.FieldOfView=61+5*peel
+            task.wait(1/60)
         end
 
-        -- New launch choreography: three accelerating upward beats, a brief
-        -- overshoot, then a visible loss of balance before the hover settles.
-        local launchStart=entry.Position+Vector3.new(0,1.0,0)
+        -- Once fully clear of the body, the separated consciousness accelerates
+        -- upward in three beats, overshoots, then struggles to stabilize.
         local launchHeight=72
         for frame=1,66 do
             local a=frame/66
             local eased=a*a*(2-a)
-            local height=launchHeight*eased
+            local height=9+launchHeight*eased
             local sideDrift=math.sin(a*math.pi*3)*1.1
-            local pos=launchStart+Vector3.new(sideDrift,height,0)
+            local pos=launchOrigin+Vector3.new(sideDrift,height,0)
             local pitch=math.rad(8*math.sin(a*math.pi*5))
             local roll=math.rad(13*math.sin(a*math.pi*7)*(1-a*0.45))
             echo:PivotTo(CFrame.new(pos)*entry.Rotation*CFrame.Angles(pitch,0,roll))
-            poseConsciousnessEcho(echo,"rise",a)
+            poseConsciousnessEcho(echo,"rise",a+1)
             local camPos=pos+front*(15-5*a)+Vector3.new(0,3.5,0)
             camera.CFrame=CFrame.lookAt(camPos,pos+Vector3.new(0,1.3,0))
             camera.FieldOfView=68-13*a
@@ -1665,42 +1683,121 @@ function openWheel(sourceShell)
     disc.AnchorPoint=Vector2.new(0.5,0.5)
     disc.Position=UDim2.fromScale(0.5,0.56)
     disc.Size=UDim2.fromOffset(240,240)
-    disc.BackgroundColor3=Color3.fromRGB(13,25,39)
-    disc.BackgroundTransparency=0.08
+    disc.BackgroundTransparency=1
     disc.BorderSizePixel=0
+    disc.ClipsDescendants=false
     disc.Parent=wheelFrame
-    local discCorner=Instance.new("UICorner")
-    discCorner.CornerRadius=UDim.new(1,0)
-    discCorner.Parent=disc
-    local discStroke=Instance.new("UIStroke")
-    discStroke.Color=Color3.fromRGB(55,170,210)
-    discStroke.Thickness=3
-    discStroke.Parent=disc
 
-    -- Radial separators turn the circular selector into distinct wheel slices.
+    -- Each sector is rasterized as a stack of narrow scanline strips. This
+    -- produces filled pie wedges, not spokes painted over a full circle.
     local sliceCount=#available
-    for sliceIndex=1,sliceCount do
-        local boundaryAngle=(-math.pi/2)+(sliceIndex-1)*(2*math.pi/math.max(sliceCount,1))
-        local spoke=Instance.new("Frame")
-        spoke.Name="SliceDivider_"..sliceIndex
-        spoke.AnchorPoint=Vector2.new(0,0.5)
-        spoke.Position=UDim2.fromScale(0.5,0.5)
-        spoke.Size=UDim2.fromOffset(113,2)
-        spoke.Rotation=math.deg(boundaryAngle)
-        spoke.BackgroundColor3=Color3.fromRGB(65,145,180)
-        spoke.BackgroundTransparency=0.18
-        spoke.BorderSizePixel=0
-        spoke.ZIndex=1
-        spoke.Parent=disc
+    local radius=116
+    local center=120
+    local rowStep=3
+    local sliceColors={
+        Color3.fromRGB(18,55,78),Color3.fromRGB(20,67,88),
+        Color3.fromRGB(22,57,91),Color3.fromRGB(25,72,96),
+        Color3.fromRGB(18,62,82),Color3.fromRGB(26,61,83)
+    }
+    for sliceIndex,record in ipairs(available) do
+        local angleStart=-math.pi/2+(sliceIndex-1)*(2*math.pi/sliceCount)
+        local angleEnd=-math.pi/2+sliceIndex*(2*math.pi/sliceCount)
+        local mid=(angleStart+angleEnd)*0.5
+        local sliceColor=sliceColors[((sliceIndex-1)%#sliceColors)+1]
+        for py=-radius,radius,rowStep do
+            local runStart=nil
+            local runEnd=nil
+            local function flushRun()
+                if runStart and runEnd then
+                    local strip=Instance.new("TextButton")
+                    strip.Name="Slice_"..sliceIndex
+                    strip.AutoButtonColor=false
+                    strip.Text=""
+                    strip.BorderSizePixel=0
+                    strip.BackgroundColor3=sliceColor
+                    strip.Position=UDim2.fromOffset(center+runStart,center+py)
+                    strip.Size=UDim2.fromOffset(math.max(1,runEnd-runStart+1),rowStep+1)
+                    strip.ZIndex=1
+                    strip.Parent=disc
+                    strip.Activated:Connect(function()
+                        if record~=sourceShell then transferTo(sourceShell,record)
+                        else cancelPendingConsciousness() end
+                    end)
+                end
+                runStart=nil
+                runEnd=nil
+            end
+            for px=-radius,radius do
+                local inside=(px*px+py*py)<=radius*radius
+                local angle=math.atan2(py,px)
+                local normalized=(angle-angleStart)%(2*math.pi)
+                local span=(angleEnd-angleStart)%(2*math.pi)
+                local inSlice=inside and normalized<=span
+                if inSlice then
+                    if not runStart then runStart=px end
+                    runEnd=px
+                elseif runStart then
+                    flushRun()
+                end
+            end
+            flushRun()
+        end
+
+        -- The preview sits within its own wedge, rather than on a separate
+        -- circular button that hides the slice geometry.
+        local previewRadius=76
+        local px=center+math.cos(mid)*previewRadius
+        local py=center+math.sin(mid)*previewRadius
+        local node=Instance.new("Frame")
+        node.Name="WheelPreview_"..record.id
+        node.AnchorPoint=Vector2.new(0.5,0.5)
+        node.Position=UDim2.fromOffset(px,py)
+        node.Size=UDim2.fromOffset(54,48)
+        node.BackgroundColor3=Color3.fromRGB(7,19,31)
+        node.BackgroundTransparency=0.08
+        node.BorderSizePixel=0
+        node.ZIndex=3
+        node.Parent=disc
+        local nodeCorner=Instance.new("UICorner")
+        nodeCorner.CornerRadius=UDim.new(0,7)
+        nodeCorner.Parent=node
+        local nodeStroke=Instance.new("UIStroke")
+        nodeStroke.Color=record==sourceShell and Color3.fromRGB(255,190,90) or Color3.fromRGB(75,180,215)
+        nodeStroke.Thickness=1.5
+        nodeStroke.Parent=node
+
+        local viewport=Instance.new("ViewportFrame")
+        viewport.Name="ShellPreview"
+        viewport.Position=UDim2.fromOffset(3,3)
+        viewport.Size=UDim2.new(1,-6,0,29)
+        viewport.BackgroundColor3=Color3.fromRGB(8,16,27)
+        viewport.BackgroundTransparency=0.08
+        viewport.BorderSizePixel=0
+        viewport.ZIndex=4
+        viewport.Parent=node
+        makePreview(viewport,record)
+
+        local label=Instance.new("TextLabel")
+        label.BackgroundTransparency=1
+        label.Position=UDim2.fromOffset(0,32)
+        label.Size=UDim2.new(1,0,0,13)
+        label.Font=Enum.Font.GothamBold
+        label.Text=("S%03d"):format(record.id)
+        label.TextColor3=Color3.fromRGB(235,247,255)
+        label.TextSize=8
+        label.ZIndex=5
+        label.Parent=node
     end
 
     local inner=Instance.new("Frame")
+    inner.Name="WheelHub"
     inner.AnchorPoint=Vector2.new(0.5,0.5)
-    inner.Position=UDim2.fromScale(0.5,0.5)
-    inner.Size=UDim2.fromOffset(70,70)
+    inner.Position=UDim2.fromOffset(center,center)
+    inner.Size=UDim2.fromOffset(54,54)
     inner.BackgroundColor3=Color3.fromRGB(5,13,24)
     inner.BorderSizePixel=0
-    inner.ZIndex=3\n    inner.Parent=disc
+    inner.ZIndex=6
+    inner.Parent=disc
     local innerCorner=Instance.new("UICorner")
     innerCorner.CornerRadius=UDim.new(1,0)
     innerCorner.Parent=inner
@@ -1712,65 +1809,11 @@ function openWheel(sourceShell)
     hub.BackgroundTransparency=1
     hub.Size=UDim2.fromScale(1,1)
     hub.Font=Enum.Font.GothamBold
-    hub.Text="SXB\nLINK"
+    hub.Text="SXB"
     hub.TextColor3=Color3.fromRGB(160,225,255)
-    hub.TextSize=19
+    hub.TextSize=13
+    hub.ZIndex=7
     hub.Parent=inner
-
-    local count=#available
-    local radius=82
-    for index,record in ipairs(available) do
-        local angle=(-math.pi/2)+(index-1)*(2*math.pi/math.max(count,1))
-        local x=0.5+math.cos(angle)*radius/240
-        local y=0.5+math.sin(angle)*radius/320
-        local node=Instance.new("Frame")
-        node.Name="WheelNode_"..record.id
-        node.AnchorPoint=Vector2.new(0.5,0.5)
-        node.Position=UDim2.fromScale(x,y)
-        node.Size=UDim2.fromOffset(78,78)
-        node.BackgroundColor3=Color3.fromRGB(20,38,55)
-        node.BorderSizePixel=0
-        node.ZIndex=2\n        node.Parent=disc
-        local nodeCorner=Instance.new("UICorner")
-        nodeCorner.CornerRadius=UDim.new(1,0)
-        nodeCorner.Parent=node
-        local nodeStroke=Instance.new("UIStroke")
-        nodeStroke.Color=record==sourceShell and Color3.fromRGB(255,190,90) or Color3.fromRGB(65,175,215)
-        nodeStroke.Thickness=2
-        nodeStroke.Parent=node
-
-        local viewport=Instance.new("ViewportFrame")
-        viewport.Name="ShellPreview"
-        viewport.Position=UDim2.fromOffset(5,5)
-        viewport.Size=UDim2.fromOffset(68,52)
-        viewport.BackgroundColor3=Color3.fromRGB(8,16,27)
-        viewport.BackgroundTransparency=0.08
-        viewport.BorderSizePixel=0
-        viewport.Parent=node
-        makePreview(viewport,record)
-
-        local label=Instance.new("TextLabel")
-        label.BackgroundTransparency=1
-        label.Position=UDim2.fromOffset(1,57)
-        label.Size=UDim2.new(1,-2,0,16)
-        label.Font=Enum.Font.GothamBold
-        label.Text=("SHELL %03d"):format(record.id)
-        label.TextColor3=Color3.fromRGB(235,247,255)
-        label.TextSize=8
-        label.Parent=node
-
-        local hit=Instance.new("TextButton")
-        hit.Name="SelectShell"
-        hit.Size=UDim2.fromScale(1,1)
-        hit.BackgroundTransparency=1
-        hit.Text=""
-        hit.Parent=node
-        hit.Activated:Connect(function()
-            if record~=sourceShell then transferTo(sourceShell,record)
-            else cancelPendingConsciousness() end
-        end)
-        table.insert(wheelItems,node)
-    end
 
     local returnButton=Instance.new("TextButton")
     returnButton.AnchorPoint=Vector2.new(0.5,1)
