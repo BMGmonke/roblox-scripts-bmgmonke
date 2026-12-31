@@ -853,9 +853,9 @@ local function makeTool(name, color)
                         {0.998,0,0,0},{1.000,0,0,0}
                     }
                     returnWalk(returnOrigin.Position,routeWaypoint,firstRouteRows,forwardDirection)
-                    local turnRows={0.16,0.34,0.55,0.78,1.00}
-                    for _,alpha in ipairs(turnRows) do
-                        local facing=forwardDirection:Lerp(-sideDirection,alpha).Unit
+                    local turnRows={{0.969,0.249},{0.861,0.509},{0.649,0.760},{0.339,0.941},{0,1}}
+                    for _,row in ipairs(turnRows) do
+                        local facing=forwardDirection*row[1]-sideDirection*row[2]
                         char:PivotTo(CFrame.new(routeWaypoint)*CFrame.lookAt(
                             routeWaypoint,routeWaypoint+facing
                         ).Rotation)
@@ -865,8 +865,8 @@ local function makeTool(name, color)
                         task.wait(FRAME)
                     end
                     returnWalk(routeWaypoint,rescueTarget,secondRouteRows,-sideDirection)
-                    for _,alpha in ipairs(turnRows) do
-                        local facing=(-sideDirection):Lerp(-forwardDirection,alpha).Unit
+                    for _,row in ipairs(turnRows) do
+                        local facing=-sideDirection*row[1]-forwardDirection*row[2]
                         char:PivotTo(CFrame.new(rescueTarget)*CFrame.lookAt(
                             rescueTarget,rescueTarget+facing
                         ).Rotation)
