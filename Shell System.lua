@@ -551,11 +551,11 @@ local function makeTool(name, color)
                     {24,-34,6,1,-2,-17, 6.4,3.2,5.5, 0,2.8,0,51}
                 }
                 local punchBody={0,0,0.02,0.05,0.1,0.18,0.3,0.44,0.58,0.72,0.82,0.66,0.38,0.12}
+                local punchStartPivot=char:GetPivot()
                 frameTrack(punchTrack,function(p,i)
                     setDeletePose(p[1],p[2],p[3],p[4],p[5],p[6])
-                    -- Shoulder winds back, torso drives forward, then the player recoils.
-                    local pivot=char:GetPivot()
-                    char:PivotTo(CFrame.new(pivot.Position+strikeForward*punchBody[i])*pivot.Rotation)
+                    -- Every punch pose is measured from one fixed origin; offsets must not accumulate.
+                    char:PivotTo(CFrame.new(punchStartPivot.Position+strikeForward*punchBody[i])*punchStartPivot.Rotation)
                     local cameraShake = (i>=9 and i<=11) and Vector3.new((i%2==0) and 0.12 or -0.12,0.06,0) or Vector3.zero
                     aimCamera(Vector3.new(p[7],p[8],p[9])+cameraShake,Vector3.new(p[10],p[11],p[12]),p[13])
                 end)
@@ -589,10 +589,12 @@ local function makeTool(name, color)
                     {90,1.56, 10.3,4.2,8.1, 0,2.3,0,58},
                     {90,1.56, 10.3,4.2,8.1, 0,2.3,0,58}
                 }
+                local fallPlayerStartPivot=char:GetPivot()
                 frameTrack(fallTrack,function(f,i)
                     local transform=tipPivot*CFrame.Angles(0,0,-math.rad(f[1]))*tipPivot:Inverse()
                     shellModel:PivotTo(transform*shellStart)
-                    char:PivotTo(char:GetPivot()+sideDirection*f[2])
+                    -- The stumble track is an absolute offset from its start, not a per-frame delta.
+                    char:PivotTo(CFrame.new(fallPlayerStartPivot.Position+sideDirection*f[2])*fallPlayerStartPivot.Rotation)
                     -- Camera arcs around the falling pod instead of staying on a rail.
                     local orbit = math.sin(i/20*math.pi)*0.85
                     local cameraOffset=Vector3.new(f[3]+orbit,f[4],f[5]-orbit*0.45)
@@ -650,8 +652,10 @@ local function makeTool(name, color)
                     {0.8,-4,1,0, 6.0,3.0,4.9, 0,1.8,0,54},
                     {0.8,-4,1,0, 6.1,3.1,5.0, 0,1.8,0,54}
                 }
+                local flinchStartPivot=char:GetPivot()
                 frameTrack(flinchTrack,function(p)
-                    char:PivotTo(char:GetPivot()+sideDirection*p[1])
+                    -- Keep the recoil centered on its start so each frame doesn't add another full offset.
+                    char:PivotTo(CFrame.new(flinchStartPivot.Position+sideDirection*p[1])*flinchStartPivot.Rotation)
                     setPose({
                         RightShoulder={r=Vector3.new(p[2],0,64)},
                         LeftShoulder={r=Vector3.new(p[2],0,-64)},
