@@ -28,10 +28,6 @@ shellFolder.Parent = Workspace
 local shells = {}
 local shellCounter = 0
 local currentShell = nil
-local activeBody = nil
-local activeHumanoid = nil
-local activeMoveConnection = nil
-local activeJumpConnection = nil
 local transferBusy = false
 local wheelGui
 local wheelFrame
@@ -313,90 +309,6 @@ local function makePreview(viewport, record)
     viewport.CurrentCamera = cam
 end
 
-local function startControlling(body)
-    local hum = body and body:FindFirstChildOfClass("Humanoid")
-    local root = getRoot(body)
-    if not hum or not root then return false end
-
-    if activeMoveConnection then activeMoveConnection:Disconnect() end
-    if activeJumpConnection then activeJumpConnection:Disconnect() end
-
-    for _, d in ipairs(body:GetDescendants()) do
-        if d:IsA("BasePart") then
-            d.Anchored = false
-            d.CanCollide = (d.Name == "HumanoidRootPart")
-            d.CanTouch = false
-            d.CanQuery = false
-        end
-    end
-    hum.PlatformStand = false
-    hum.Sit = false
-    hum.AutoRotate = true
-    hum:ChangeState(Enum.HumanoidStateType.GettingUp)
-
-    local playerScripts = player:WaitForChild("PlayerScripts")
-    local playerModule = playerScripts:FindFirstChild("PlayerModule")
-    local controls
-    if playerModule then
-        local ok, module = pcall(require, playerModule)
-        if ok and module.GetControls then controls = module:GetControls() end
-    end
-    if controls then
-        activeMoveConnection = RunService.RenderStepped:Connect(function()
-            if hum.Parent and body.Parent then
-                hum:Move(controls:GetMoveVector(), true)
-            end
-        end)
-    end
-    activeJumpConnection = UserInputService.JumpRequest:Connect(function()
-        if hum.Parent and body.Parent then hum.Jump = true end
-    end)
-    activeBody, activeHumanoid = body, hum
-    camera.CameraType = Enum.CameraType.Custom
-    camera.CameraSubject = hum
-    return true
-end
-
-local function storeBodyInShell(record, body)
-    if not record or not body then return end
-    if record.occupant and record.occupant ~= body then record.occupant:Destroy() end
-    body.Parent = record.model
-    local target = record.cf * CFrame.new(0, 1.2, 0)
-    body:PivotTo(target)
-    for _, d in ipairs(body:GetDescendants()) do
-        if d:IsA("BasePart") then
-            d.Anchored = true
-            d.CanCollide = false
-            d.CanTouch = false
-            d.CanQuery = false
-            d.AssemblyLinearVelocity = Vector3.zero
-            d.AssemblyAngularVelocity = Vector3.zero
-        end
-    end
-    record.occupant = body
-    record.occupantHumanoid = body:FindFirstChildOfClass("Humanoid")
-end
-
-local function flyCameraToShell(destination, destinationBody)
-    local target = destinationBody and getRoot(destinationBody) or destination.model.PrimaryPart
-    if not target then return end
-    local startCF = camera.CFrame
-    local startPos = startCF.Position
-    local skyPos = target.Position + Vector3.new(0, 150, 0)
-    local skyCF = CFrame.lookAt(skyPos, target.Position)
-    local rise = TweenService:Create(camera, TweenInfo.new(0.9, Enum.EasingStyle.Quad, Enum.EasingDirection.InOut), {
-        CFrame = skyCF
-    })
-    rise:Play()
-    rise.Completed:Wait()
-    local diveCF = CFrame.lookAt(target.Position + Vector3.new(0, 7, 13), target.Position + Vector3.new(0, 2, 0))
-    local dive = TweenService:Create(camera, TweenInfo.new(1.15, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {
-        CFrame = diveCF
-    })
-    dive:Play()
-    dive.Completed:Wait()
-end
-
 local function transferTo(sourceShell, destination)
     if transferBusy or not destination or not destination.model.Parent then return end
     transferBusy = true
@@ -466,10 +378,6 @@ local function transferTo(sourceShell, destination)
             d.Anchored = false
         end
     end
-    activeBody = nil
-    activeHumanoid = nil
-    if activeMoveConnection then activeMoveConnection:Disconnect(); activeMoveConnection = nil end
-    if activeJumpConnection then activeJumpConnection:Disconnect(); activeJumpConnection = nil end
     camera.CameraType = Enum.CameraType.Custom
     camera.CameraSubject = characterHumanoid
     currentShell = destination
