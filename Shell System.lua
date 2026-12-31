@@ -1164,7 +1164,9 @@ local function makeConsciousnessEcho(source, targetCF)
             or item:IsA("Decal") or item:IsA("Texture") then
             item:Destroy()
         elseif item:IsA("BasePart") then
-            item.Anchored=true
+            -- Anchor only the root assembly. The limb parts stay joint-driven
+            -- so Motor6D.Transform can animate them independently in flight.
+            item.Anchored=item.Name=="HumanoidRootPart"
             item.CanCollide=false
             item.CanTouch=false
             item.CanQuery=false
