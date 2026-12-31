@@ -1364,49 +1364,99 @@ function openWheel(sourceShell)
     local entry=shellStandingPivot(character,sourceShell.cf)
     local echo=nil
 
-    -- The existing Roblox jump control is used later; do not create a
-    -- replacement button or disable the player's jump settings.
-    -- WALK-IN: keep the real character visible and moving before entering the
-    -- chamber. The old sequence froze the player and teleported straight inside.
+    -- WALK-IN: move the visible, real character continuously from their
+    -- current position to the front of the chamber. No MoveTo wait followed
+    -- by a snap/teleport: every rendered frame advances the character.
     camera.CameraType=Enum.CameraType.Scriptable
     camera.FieldOfView=62
-    humanoid.AutoRotate=true
-    humanoid.WalkSpeed=10
+    humanoid.AutoRotate=false
+    humanoid.WalkSpeed=0
+    root.Anchored=true
     local face=sourceShell.cf.LookVector
+    local walkStartPivot=character:GetPivot()
+    local walkStart=walkStartPivot.Position
     local approach=sourceShell.cf:PointToWorldSpace(Vector3.new(0,0,-5.4))
-    local walkStart=os.clock()
-    local walkDone=false
-    task.spawn(function()
-        humanoid:MoveTo(approach)
-        humanoid.MoveToFinished:Wait()
-        walkDone=true
-    end)
-    while not walkDone and os.clock()-walkStart<3.2 do
-        local p=root.Position
-        camera.CFrame=CFrame.lookAt(
-            p+face*8+Vector3.new(0,3.0,0),
-            p+face*1.8+Vector3.new(0,2.2,0)
-        )
-        task.wait(1/60)
+    approach=Vector3.new(approach.X,root.Position.Y,approach.Z)
+    local walkDistance=(approach-walkStart).Magnitude
+    local walkDuration=math.clamp(walkDistance/6.2,0.85,2.8)
+    local walkMotors={}
+    for _,joint in ipairs(character:GetDescendants()) do
+        if joint:IsA("Motor6D") then
+            walkMotors[joint]={base=joint.Transform,name=string.lower(joint.Name),
+                part=string.lower(joint.Part1 and joint.Part1.Name or "")}
+        end
     end
-    humanoid:MoveTo(approach)
-    task.wait(0.18)
+    local function walkPose(phase,amount)
+        for joint,data in pairs(walkMotors) do
+            if joint.Parent then
+                local name,part=data.name,data.part
+                local side=(string.find(name,"left") or string.find(part,"left")) and -1 or 1
+                local arm=string.find(name,"shoulder") or string.find(part,"arm")
+                    or string.find(part,"hand")
+                local leg=string.find(name,"hip") or string.find(part,"leg")
+                    or string.find(part,"foot")
+                local swing=math.sin(phase+(leg and (side<0 and 0 or math.pi) or 0))
+                local x,y,z=0,0,0
+                if arm then
+                    x=0.42*swing*amount
+                    z=side*0.07*amount
+                elseif leg then
+                    x=-0.62*swing*amount
+                    z=side*0.025*amount
+                elseif string.find(name,"waist") or string.find(name,"root") then
+                    y=0.035*math.sin(phase*2)*amount
+                    z=0.025*math.cos(phase)*amount
+                end
+                joint.Transform=data.base*CFrame.Angles(x,y,z)
+            end
+        end
+    end
+    local walkElapsed=0
+    while walkElapsed<walkDuration do
+        local dt=RunService.RenderStepped:Wait()
+        walkElapsed+=dt
+        local alpha=math.clamp(walkElapsed/walkDuration,0,1)
+        local eased=alpha*alpha*(3-2*alpha)
+        local position=walkStart:Lerp(approach,eased)
+        local moveDirection=(approach-walkStart)
+        local facing=moveDirection.Magnitude>0.05 and moveDirection.Unit or -face
+        character:PivotTo(CFrame.lookAt(position,position+facing))
+        local fade=math.sin(math.pi*alpha)
+        walkPose(walkElapsed*math.pi*7,math.min(1,fade*2.4))
+        camera.CFrame=CFrame.lookAt(
+            position+face*8+Vector3.new(0,3.0,0),
+            position+face*1.8+Vector3.new(0,2.2,0)
+        )
+        camera.FieldOfView=62-2*alpha
+    end
+    character:PivotTo(CFrame.lookAt(approach,approach-face))
+    for joint,data in pairs(walkMotors) do
+        if joint.Parent then joint.Transform=data.base end
+    end
 
-    -- The chamber's front glass is a visual panel, not a collision wall.
+    -- The character now visibly takes the final steps through the front
+    -- opening. The glass is disabled only for this passage.
     if sourceShell.glass then sourceShell.glass.CanCollide=false end
-    humanoid.WalkSpeed=7
     local chamberStep=sourceShell.cf:PointToWorldSpace(Vector3.new(0,0,-0.65))
-    local stepStart=root.Position
-    for frame=1,24 do
-        local t=frame/24
-        local eased=t*t*(3-2*t)
+    chamberStep=Vector3.new(chamberStep.X,approach.Y,chamberStep.Z)
+    local stepStart=approach
+    local stepDuration=0.72
+    local stepElapsed=0
+    while stepElapsed<stepDuration do
+        local dt=RunService.RenderStepped:Wait()
+        stepElapsed+=dt
+        local alpha=math.clamp(stepElapsed/stepDuration,0,1)
+        local eased=alpha*alpha*(3-2*alpha)
         local p=stepStart:Lerp(chamberStep,eased)
         character:PivotTo(CFrame.lookAt(p,p+face))
+        walkPose(stepElapsed*math.pi*8,math.sin(math.pi*alpha))
         camera.CFrame=CFrame.lookAt(
             p+face*6.8+Vector3.new(0,2.9,0),
             p+face*1.5+Vector3.new(0,2.1,0)
         )
-        task.wait(1/60)
+    end
+    for joint,data in pairs(walkMotors) do
+        if joint.Parent then joint.Transform=data.base end
     end
     humanoid.WalkSpeed=0
     humanoid.AutoRotate=false
