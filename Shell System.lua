@@ -628,6 +628,16 @@ local function makeTool(name, color)
                 dustBurst(impactPoint,18)
                 dustBurst(impactPoint+forwardDirection*2.0,10)
                 dustBurst(impactPoint-forwardDirection*2.0,10)
+                -- A short hand-authored camera jolt sells the weight of the landing.
+                local impactCameraCF=deleteCamera.CFrame
+                local impactFOV=deleteCamera.FieldOfView
+                for _,shake in ipairs({0.22,-0.16,0.10,0}) do
+                    deleteCamera.CFrame=impactCameraCF*CFrame.new(shake,math.abs(shake)*0.3,0)
+                    deleteCamera.FieldOfView=impactFOV+math.abs(shake)*7
+                    task.wait(FRAME*0.45)
+                end
+                deleteCamera.CFrame=impactCameraCF
+                deleteCamera.FieldOfView=impactFOV
                 task.wait(0.12)
 
                 -- 05 / FIRE AND SMOKE: only starts once the machine has fully landed.
