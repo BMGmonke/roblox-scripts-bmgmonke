@@ -837,7 +837,7 @@ local function makeTool(name, color)
                     -- Go around the end of the fallen case; never walk through its parts or fire.
                     local routeWaypoint=shellCenter+sideDirection*11.2+forwardDirection*5.5
                     routeWaypoint=Vector3.new(routeWaypoint.X,returnOrigin.Position.Y,routeWaypoint.Z)
-                    local rescueXZ=occupantRoot.Position+forwardDirection*5.1
+                    local rescueXZ=occupantRoot.Position+forwardDirection*5.8
                     local rescueTarget=Vector3.new(rescueXZ.X,returnOrigin.Position.Y,rescueXZ.Z)
                     local firstRouteRows={
                         {0.00,0,0,0},{0.08,12,0,8},{0.22,20,0,18},{0.38,14,0,12},
