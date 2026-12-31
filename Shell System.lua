@@ -927,6 +927,7 @@ local function makeTool(name, color)
                         {3.64,0.18,-90,0.96},{3.82,0.22,-94,0.99},
                         {3.94,0.26,-98,1.00},{4.00,0.30,-100,1.00}
                     }
+                    local pullPlayerOrigin=char:GetPivot()
                     playRows(pullRows,function(r)
                         -- First drag the body clear of the wreck, then roll it upright
                         -- as it reaches open ground instead of leaving it sideways.
@@ -955,6 +956,22 @@ local function makeTool(name, color)
                             pullPosition+=Vector3.new(0,(floorY-lowest)*uprightAlpha,0)
                         end
                         occupant:PivotTo(CFrame.new(pullPosition)*pullPose)
+                        local effort=r[1]/4.0
+                        char:PivotTo(CFrame.new(
+                            pullPlayerOrigin.Position+forwardDirection*(0.24*effort)
+                        )*pullPlayerOrigin.Rotation)
+                        setPose({
+                            RightShoulder={r=Vector3.new(48+12*effort,0,-68)},
+                            LeftShoulder={r=Vector3.new(22,0,42)},
+                            RightElbow={r=Vector3.new(0,0,-20-20*effort)},
+                            LeftElbow={r=Vector3.new(0,0,52)},
+                            RightHip={r=Vector3.new(-48,0,0)},
+                            LeftHip={r=Vector3.new(-48,0,0)},
+                            RightKnee={r=Vector3.new(72,0,0)},
+                            LeftKnee={r=Vector3.new(72,0,0)},
+                            Waist={r=Vector3.new(40+8*effort,0,0)},
+                            Neck={r=Vector3.new(-12,0,0)}
+                        })
                         if armJoint and armJoint.Parent then
                             armJoint.C0=armBase*CFrame.Angles(math.rad(r[3]),0,math.rad(-30))
                         end
