@@ -299,7 +299,6 @@ local function makeTool(name, color)
                 local shellCenter = shellStart.Position
                 local cameraFocus = shellCenter
                 local occupant = nearest.occupant
-                local occupantHumanoid = occupant and occupant:FindFirstChildOfClass("Humanoid")
                 local occupantRoot = occupant and getRoot(occupant)
 
                 -- Hand-authored frame stepping: 18 updates per second.
@@ -828,8 +827,6 @@ local function makeTool(name, color)
                 else
                     returnWalk(returnOrigin.Position,stagingPosition,18,-sideDirection)
                 end
-                root.AssemblyLinearVelocity=Vector3.zero
-                root.AssemblyAngularVelocity=Vector3.zero
                 root.AssemblyLinearVelocity=Vector3.zero
                 root.AssemblyAngularVelocity=Vector3.zero
 
