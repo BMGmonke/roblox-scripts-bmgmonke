@@ -410,7 +410,12 @@ local function makeTool(name, color)
                             parts[#parts + 1] = {part = part, size = part.Size, transparency = part.Transparency}
                         end
                     end
-                    frames(21, function(frame, alpha)
+                    local dissolveRows={
+                        0.035,0.075,0.12,0.17,0.23,0.29,0.36,
+                        0.43,0.50,0.57,0.64,0.70,0.76,0.82,
+                        0.87,0.91,0.95,0.975,0.99,0.998,1.00
+                    }
+                    for _,alpha in ipairs(dissolveRows) do
                         for _, item in ipairs(parts) do
                             if item.part.Parent then
                                 item.part.Transparency = item.transparency + (1 - item.transparency) * alpha
@@ -427,7 +432,8 @@ local function makeTool(name, color)
                                 item.part.Transparency = alpha
                             end
                         end
-                    end)
+                        task.wait(FRAME)
+                    end
                     for _, item in ipairs(motes) do if item.part.Parent then item.part:Destroy() end end
                 end
 
@@ -909,18 +915,19 @@ local function makeTool(name, color)
                         end
                     end
                     local pullRows={
-                        {0.12,0.00,-18},{0.26,0.00,-24},{0.44,0.01,-30},
-                        {0.68,0.02,-36},{0.96,0.03,-42},{1.28,0.04,-48},
-                        {1.64,0.06,-54},{2.02,0.08,-60},{2.40,0.10,-66},
-                        {2.76,0.12,-72},{3.10,0.14,-78},{3.40,0.16,-84},
-                        {3.64,0.18,-90},{3.82,0.22,-94},{3.94,0.26,-98},
-                        {4.00,0.30,-100}
+                        {0.12,0.00,-18,0.00},{0.26,0.00,-24,0.00},
+                        {0.44,0.01,-30,0.00},{0.68,0.02,-36,0.00},
+                        {0.96,0.03,-42,0.02},{1.28,0.04,-48,0.08},
+                        {1.64,0.06,-54,0.18},{2.02,0.08,-60,0.32},
+                        {2.40,0.10,-66,0.48},{2.76,0.12,-72,0.64},
+                        {3.10,0.14,-78,0.78},{3.40,0.16,-84,0.90},
+                        {3.64,0.18,-90,0.96},{3.82,0.22,-94,0.99},
+                        {3.94,0.26,-98,1.00},{4.00,0.30,-100,1.00}
                     }
                     playRows(pullRows,function(r)
                         -- First drag the body clear of the wreck, then roll it upright
                         -- as it reaches open ground instead of leaving it sideways.
-                        local uprightAlpha=math.clamp((r[1]-0.72)/3.28,0,1)
-                        uprightAlpha=uprightAlpha*uprightAlpha*(3-2*uprightAlpha)
+                        local uprightAlpha=r[4]
                         local pullPosition=pullStart.Position+forwardDirection*r[1]+Vector3.new(0,r[2],0)
                         local pullPose=pullRotation:Lerp(uprightRotation,uprightAlpha)
                         -- As the body turns upright, solve its lowest corner against the floor.
