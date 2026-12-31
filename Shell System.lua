@@ -1356,25 +1356,59 @@ function openWheel(sourceShell)
     local originalAutoRotate=humanoid.AutoRotate
     local originalPlatformStand=humanoid.PlatformStand
     local partStates={}
+    for _,part in ipairs(character:GetDescendants()) do
+        if part:IsA("BasePart") then
+            partStates[part]={anchored=part.Anchored,localTransparency=part.LocalTransparencyModifier}
+        end
+    end
     local entry=shellStandingPivot(character,sourceShell.cf)
     local echo=nil
     local ok,err=pcall(function()
+        -- Freeze the rig's physics assembly while the scripted walk-in runs.
+        -- Without this, the Humanoid can fight PivotTo and leave the player outside.
+        humanoid.AutoRotate=false
+        root.Anchored=true
         camera.CameraType=Enum.CameraType.Scriptable
+        camera.FieldOfView=58
+
+        -- Walk the real character through the shell entrance, keeping the camera
+        -- over the shoulder and aimed at the chamber instead of snapping instantly.
         local from=character:GetPivot()
-        for frame=1,24 do
-            local t=frame/24
-            character:PivotTo(from:Lerp(entry,t*t*(3-2*t)))
-            local p=character:GetPivot().Position
-            camera.CFrame=CFrame.lookAt(p+sourceShell.cf.LookVector*8+Vector3.new(0,3,0),p+Vector3.new(0,2,0))
+        local walkFrames=54
+        for frame=1,walkFrames do
+            local t=frame/walkFrames
+            local eased=t*t*(3-2*t)
+            local pivot=from:Lerp(entry,eased)
+            character:PivotTo(pivot)
+            local p=pivot.Position
+            local focus=p+sourceShell.cf.LookVector*1.1+Vector3.new(0,2.5,0)
+            local camPos=p-sourceShell.cf.LookVector*7+Vector3.new(0,3.1,0)
+            camera.CFrame=CFrame.lookAt(camPos,focus)
             task.wait(1/60)
         end
         character:PivotTo(entry)
-        -- A quick jump inside the chamber triggers the launch.
-        for frame=1,14 do
-            local t=frame/14
-            character:PivotTo(entry*CFrame.new(0,2.8*math.sin(t*math.pi),0))
+        task.wait(0.12)
+
+        -- A readable crouch/launch beat: dip, spring upward, then settle
+        -- briefly inside the chamber before consciousness separates.
+        local jumpFrames=36
+        for frame=1,jumpFrames do
+            local t=frame/jumpFrames
+            local height=4.6*math.sin(math.pi*t)
+            local pitch=math.rad(-7*math.sin(math.pi*t))
+            local pivot=entry*CFrame.new(0,height,0)*CFrame.Angles(pitch,0,0)
+            character:PivotTo(pivot)
+            local p=pivot.Position
+            camera.CFrame=CFrame.lookAt(
+                p-sourceShell.cf.LookVector*(6.5-0.8*math.sin(math.pi*t))+Vector3.new(0,2.8,0),
+                p+Vector3.new(0,1.4,0)
+            )
+            camera.FieldOfView=58+5*math.sin(math.pi*t)
             task.wait(1/60)
         end
+        character:PivotTo(entry)
+        task.wait(0.08)
+
         local parked=cloneBody(character,entry,true)
         if parked then
             parked.Name="ParkedCopy_"..player.UserId
@@ -1383,27 +1417,31 @@ function openWheel(sourceShell)
             sourceShell.occupant=parked
             sourceShell.occupantHumanoid=parked:FindFirstChildOfClass("Humanoid")
         end
+
         echo=makeConsciousnessEcho(character,entry)
         if not echo then error("Could not create consciousness echo") end
-        humanoid.AutoRotate=false
         humanoid.PlatformStand=true
         for _,part in ipairs(character:GetDescendants()) do
             if part:IsA("BasePart") then
-                partStates[part]={anchored=part.Anchored,localTransparency=part.LocalTransparencyModifier}
                 part.Anchored=true
                 part.LocalTransparencyModifier=1
             end
         end
-        local p0=entry.Position
+
+        -- Consciousness tears upward out of the chamber in a sharp launch,
+        -- with a short acceleration beat rather than a slow ease-in/ease-out.
+        local p0=entry.Position+Vector3.new(0,1.2,0)
         local p1=p0+Vector3.new(0,68,0)
         for frame=1,54 do
             local t=frame/54
             local eased=t*t*(3-2*t)
             local pos=p0:Lerp(p1,eased)
-            echo:PivotTo(CFrame.new(pos)*entry.Rotation*CFrame.Angles(math.rad(5*math.sin(t*math.pi*3)),math.rad(3*math.sin(t*math.pi*2)),math.rad(4*math.sin(t*math.pi*4))))
+            local roll=math.rad(9*math.sin(t*math.pi*4)*(1-t))
+            local yaw=math.rad(5*math.sin(t*math.pi*2))
+            echo:PivotTo(CFrame.new(pos)*entry.Rotation*CFrame.Angles(math.rad(8*math.sin(t*math.pi*3)),yaw,roll))
             poseConsciousnessEcho(echo,"rise",t)
-            camera.CFrame=CFrame.lookAt(pos+Vector3.new(0,0,16),pos+Vector3.new(0,1,0))
-            camera.FieldOfView=62-7*eased
+            camera.CFrame=CFrame.lookAt(pos+Vector3.new(0,1,16-4*t),pos+Vector3.new(0,1.5,0))
+            camera.FieldOfView=63-8*eased
             task.wait(1/60)
         end
         pendingConsciousness={
@@ -1414,10 +1452,15 @@ function openWheel(sourceShell)
         }
     end)
     if not ok then
-        warn("[SXB Shells] Consciousness launch recovered:",err)
+        warn("[SXB Shells] Walk-in/jump/launch recovered:",err)
         if echo and echo.Parent then echo:Destroy() end
         character:PivotTo(originalPivot)
-        for part,v in pairs(partStates) do if part and part.Parent then part.Anchored=v.anchored; part.LocalTransparencyModifier=v.localTransparency end end
+        for part,v in pairs(partStates) do
+            if part and part.Parent then
+                part.Anchored=v.anchored
+                part.LocalTransparencyModifier=v.localTransparency
+            end
+        end
         humanoid.AutoRotate=originalAutoRotate
         humanoid.PlatformStand=originalPlatformStand
         camera.CameraType=oldCameraType
