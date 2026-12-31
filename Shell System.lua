@@ -514,15 +514,17 @@ local function makeTool(name, color)
                 local strikeForward=stagingPivot.LookVector
 
                 -- 02 / FACE REVEAL: a short, deliberate push toward the face, then hold.
-                local faceStart = root.Position + strikeForward*2.35 + Vector3.new(0,1.65,0)
-                local faceEnd = root.Position + strikeForward*1.85 + Vector3.new(0,1.55,0)
-                local faceRows = {
+                local facePart=char:FindFirstChild("Head")
+                local faceTarget=facePart and facePart.Position or (root.Position+Vector3.new(0,2.2,0))
+                local faceStart=faceTarget+strikeForward*2.35+Vector3.new(0,0.10,0)
+                local faceEnd=faceTarget+strikeForward*1.85+Vector3.new(0,0.06,0)
+                local faceRows={
                     {0.00,47},{0.06,46},{0.14,45},{0.24,44},{0.36,43},{0.49,42},
                     {0.62,42},{0.74,42},{0.84,43},{0.91,43},{0.96,43},{1.00,43}
                 }
                 playRows(faceRows,function(r)
                     local p=faceStart:Lerp(faceEnd,r[1])
-                    deleteCamera.CFrame=CFrame.lookAt(p,root.Position+Vector3.new(0,1.5,0))
+                    deleteCamera.CFrame=CFrame.lookAt(p,faceTarget)
                     deleteCamera.FieldOfView=r[2]
                 end)
                 task.wait(0.10)
