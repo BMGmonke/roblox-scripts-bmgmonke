@@ -31,6 +31,7 @@ local currentShell = nil
 local transferBusy = false
 local wheelGui
 local wheelFrame
+local pendingConsciousness = nil
 local wheelItems = {}
 local previewWorlds = {}
 
@@ -1267,79 +1268,133 @@ local function poseConsciousnessEcho(echo, phase, t)
     end
 end
 
+local function cancelPendingConsciousness()
+    local st=pendingConsciousness
+    if not st then return end
+    if st.echo and st.echo.Parent then st.echo:Destroy() end
+    if st.character and st.character.Parent then
+        st.character:PivotTo(st.originalPivot)
+        for part,v in pairs(st.partStates) do
+            if part and part.Parent then part.Anchored=v.anchored; part.LocalTransparencyModifier=v.localTransparency end
+        end
+        st.humanoid.AutoRotate=st.originalAutoRotate
+        st.humanoid.PlatformStand=st.originalPlatformStand
+    end
+    camera.CameraType=st.oldCameraType==Enum.CameraType.Scriptable and Enum.CameraType.Custom or st.oldCameraType
+    camera.CameraSubject=st.humanoid
+    camera.CFrame=st.oldCameraCF
+    camera.FieldOfView=st.oldCameraFOV
+    pendingConsciousness=nil
+    transferBusy=false
+    clearWheel()
+end
+
 local function transferTo(sourceShell, destination)
-    if transferBusy or not destination or not destination.model or not destination.model.Parent then return end
+    local st=pendingConsciousness
+    if not st or not destination or destination==sourceShell or not destination.model or not destination.model.Parent then return end
+    clearWheel()
+    local ok,err=pcall(function()
+        local echo=st.echo
+        local destinationPivot=shellStandingPivot(st.character,destination.cf)
+        local p0=echo:GetPivot().Position
+        local p3=destinationPivot.Position
+        local delta=p3-p0
+        local direction=delta.Magnitude>0.01 and delta.Unit or -Vector3.yAxis
+        local frames=34
+        for frame=1,frames do
+            local t=frame/frames
+            local eased=t*t
+            local pos=p0:Lerp(p3,eased)+Vector3.new(0,18*math.sin(t*math.pi)*(1-t),0)
+            echo:PivotTo(CFrame.lookAt(pos,pos+direction)*CFrame.Angles(math.rad(-16+22*t),0,math.rad(5*math.sin(t*math.pi))))
+            poseConsciousnessEcho(echo,"dive",t)
+            camera.CFrame=CFrame.lookAt(pos-direction*11+Vector3.new(0,3,0),pos)
+            camera.FieldOfView=54+23*t
+            task.wait(1/60)
+        end
+        echo:PivotTo(destinationPivot)
+        for frame=1,7 do
+            local alpha=frame/7
+            for _,part in ipairs(echo:GetDescendants()) do
+                if part:IsA("BasePart") and part.Name~="HumanoidRootPart" then part.Transparency=0.38+0.62*alpha end
+            end
+            task.wait(1/60)
+        end
+        echo:Destroy()
+        st.echo=nil
+        st.character:PivotTo(destinationPivot)
+        st.root.AssemblyLinearVelocity=Vector3.zero
+        st.root.AssemblyAngularVelocity=Vector3.zero
+        for part,v in pairs(st.partStates) do
+            if part and part.Parent then part.Anchored=v.anchored; part.LocalTransparencyModifier=v.localTransparency end
+        end
+        st.humanoid.AutoRotate=st.originalAutoRotate
+        st.humanoid.PlatformStand=st.originalPlatformStand
+        if destination.occupant then destination.occupant:Destroy() end
+        destination.occupant=nil
+        destination.occupantHumanoid=nil
+        currentShell=destination
+        camera.CameraType=Enum.CameraType.Custom
+        camera.CameraSubject=st.humanoid
+        camera.FieldOfView=st.oldCameraFOV
+        pendingConsciousness=nil
+        transferBusy=false
+    end)
+    if not ok then
+        warn("[SXB Shells] Consciousness dive recovered:",err)
+        cancelPendingConsciousness()
+    end
+end
+
+function openWheel(sourceShell)
+    if transferBusy then return end
+    local available={}
+    for _,record in ipairs(shells) do if record.model.Parent then table.insert(available,record) end end
+    if #available==0 then return end
+    local character=getCharacter()
+    local root=getRoot(character)
+    local humanoid=character and character:FindFirstChildOfClass("Humanoid")
+    if not character or not root or not humanoid then return end
+
     transferBusy=true
     clearWheel()
-
-    local character=getCharacter()
-    local characterRoot=getRoot(character)
-    local characterHumanoid=character and character:FindFirstChildOfClass("Humanoid")
-    if not character or not characterRoot or not characterHumanoid then
-        transferBusy=false
-        return
-    end
-
     local oldCameraType=camera.CameraType
-    local oldCameraSubject=camera.CameraSubject
     local oldCameraCF=camera.CFrame
     local oldCameraFOV=camera.FieldOfView
     local originalPivot=character:GetPivot()
-    local originalAutoRotate=characterHumanoid.AutoRotate
-    local originalPlatformStand=characterHumanoid.PlatformStand
+    local originalAutoRotate=humanoid.AutoRotate
+    local originalPlatformStand=humanoid.PlatformStand
     local partStates={}
+    local entry=shellStandingPivot(character,sourceShell.cf)
     local echo=nil
-    local parkedCopy=nil
-    local completed=false
-
-    local transferrerPivot=sourceShell and sourceShell.model and sourceShell.model.Parent
-        and shellStandingPivot(character,sourceShell.cf) or originalPivot
-    local destinationPivot=shellStandingPivot(character,destination.cf)
-
     local ok,err=pcall(function()
         camera.CameraType=Enum.CameraType.Scriptable
-        camera.FieldOfView=58
-
-        -- The real body physically enters the source chamber first.
-        local enterStart=character:GetPivot()
-        local enterFinish=transferrerPivot
-        for frame=1,36 do
-            local t=frame/36
-            local eased=t*t*(3-2*t)
-            character:PivotTo(enterStart:Lerp(enterFinish,eased))
-            local focus=characterRoot.Position+Vector3.new(0,2.2,0)
-            local camPos=characterRoot.Position+transferrerPivot.LookVector*9+Vector3.new(0,4.2,0)
-            camera.CFrame=CFrame.lookAt(camPos,focus)
+        local from=character:GetPivot()
+        for frame=1,24 do
+            local t=frame/24
+            character:PivotTo(from:Lerp(entry,t*t*(3-2*t)))
+            local p=character:GetPivot().Position
+            camera.CFrame=CFrame.lookAt(p+sourceShell.cf.LookVector*8+Vector3.new(0,3,0),p+Vector3.new(0,2,0))
             task.wait(1/60)
         end
-        character:PivotTo(transferrerPivot)
-        characterRoot.AssemblyLinearVelocity=Vector3.zero
-        characterRoot.AssemblyAngularVelocity=Vector3.zero
-        task.wait(0.35)
-
-        -- Park the ordinary body in the source shell, then create the blue echo.
-        parkedCopy=cloneBody(character,transferrerPivot,true)
-        if parkedCopy then
-            parkedCopy.Name="ParkedCopy_"..player.UserId
-            if sourceShell and sourceShell.model and sourceShell.model.Parent then
-                if sourceShell.occupant then sourceShell.occupant:Destroy() end
-                parkedCopy.Parent=sourceShell.model
-                sourceShell.occupant=parkedCopy
-                sourceShell.occupantHumanoid=parkedCopy:FindFirstChildOfClass("Humanoid")
-            else
-                parkedCopy.Parent=shellFolder
-            end
+        character:PivotTo(entry)
+        -- A quick jump inside the chamber triggers the launch.
+        for frame=1,14 do
+            local t=frame/14
+            character:PivotTo(entry*CFrame.new(0,2.8*math.sin(t*math.pi),0))
+            task.wait(1/60)
         end
-
-        echo=makeConsciousnessEcho(character,transferrerPivot)
-        if not echo then error("Could not create the consciousness echo") end
-        local echoStart=echo:GetPivot()
-        local echoRoot=getRoot(echo)
-        if not echoRoot then error("Consciousness echo has no root") end
-
-        -- Freeze and hide the real body while the echo carries the transfer.
-        characterHumanoid.AutoRotate=false
-        characterHumanoid.PlatformStand=true
+        local parked=cloneBody(character,entry,true)
+        if parked then
+            parked.Name="ParkedCopy_"..player.UserId
+            if sourceShell.occupant then sourceShell.occupant:Destroy() end
+            parked.Parent=sourceShell.model
+            sourceShell.occupant=parked
+            sourceShell.occupantHumanoid=parked:FindFirstChildOfClass("Humanoid")
+        end
+        echo=makeConsciousnessEcho(character,entry)
+        if not echo then error("Could not create consciousness echo") end
+        humanoid.AutoRotate=false
+        humanoid.PlatformStand=true
         for _,part in ipairs(character:GetDescendants()) do
             if part:IsA("BasePart") then
                 partStates[part]={anchored=part.Anchored,localTransparency=part.LocalTransparencyModifier}
@@ -1347,158 +1402,55 @@ local function transferTo(sourceShell, destination)
                 part.LocalTransparencyModifier=1
             end
         end
-
-        -- ASCENT: the echo rises under its own authored path. It is anchored
-        -- and repositioned every frame, so gravity cannot pull it back down.
-        local riseStart=echoStart.Position
-        local riseFinish=riseStart+Vector3.new(0,180,0)
-        local riseFrames=34
-        for frame=1,riseFrames do
-            local t=frame/riseFrames
+        local p0=entry.Position
+        local p1=p0+Vector3.new(0,68,0)
+        for frame=1,54 do
+            local t=frame/54
             local eased=t*t*(3-2*t)
-            local wobble=math.sin(t*math.pi*4)*0.85
-            local pos=riseStart:Lerp(riseFinish,eased)+transferrerPivot.RightVector*wobble
-            local tilt=math.sin(t*math.pi*2)*math.rad(5)
-            echo:PivotTo(CFrame.new(pos)*echoStart.Rotation*CFrame.Angles(tilt,0,math.sin(t*math.pi*2)*math.rad(3)))
+            local pos=p0:Lerp(p1,eased)
+            echo:PivotTo(CFrame.new(pos)*entry.Rotation*CFrame.Angles(math.rad(5*math.sin(t*math.pi*3)),math.rad(3*math.sin(t*math.pi*2)),math.rad(4*math.sin(t*math.pi*4))))
             poseConsciousnessEcho(echo,"rise",t)
-            local camPos=pos-transferrerPivot.LookVector*15+Vector3.new(0,7,0)
-            camera.CFrame=CFrame.lookAt(camPos,pos+Vector3.new(0,1.5,0))
-            camera.FieldOfView=58-10*eased
+            camera.CFrame=CFrame.lookAt(pos+Vector3.new(0,0,16),pos+Vector3.new(0,1,0))
+            camera.FieldOfView=62-7*eased
             task.wait(1/60)
         end
+        pendingConsciousness={
+            character=character,root=root,humanoid=humanoid,echo=echo,
+            originalPivot=originalPivot,partStates=partStates,
+            originalAutoRotate=originalAutoRotate,originalPlatformStand=originalPlatformStand,
+            oldCameraType=oldCameraType,oldCameraCF=oldCameraCF,oldCameraFOV=oldCameraFOV
+        }
+    end)
+    if not ok then
+        warn("[SXB Shells] Consciousness launch recovered:",err)
+        if echo and echo.Parent then echo:Destroy() end
+        character:PivotTo(originalPivot)
+        for part,v in pairs(partStates) do if part and part.Parent then part.Anchored=v.anchored; part.LocalTransparencyModifier=v.localTransparency end end
+        humanoid.AutoRotate=originalAutoRotate
+        humanoid.PlatformStand=originalPlatformStand
+        camera.CameraType=oldCameraType
+        camera.CameraSubject=humanoid
+        camera.CFrame=oldCameraCF
+        camera.FieldOfView=oldCameraFOV
+        transferBusy=false
+        return
+    end
 
-        -- A quiet weightless suspension before the launch.
-        for frame=1,4 do
-            local t=frame/4
-            local pos=riseFinish+transferrerPivot.RightVector*math.sin(t*math.pi*2)*0.55
-                +Vector3.new(0,math.sin(t*math.pi*2)*0.35,0)
-            echo:PivotTo(CFrame.new(pos)*echoStart.Rotation*CFrame.Angles(0,math.rad(t*12),math.rad(2)))
-            poseConsciousnessEcho(echo,"rise",t)
-            camera.CFrame=CFrame.lookAt(pos-transferrerPivot.LookVector*14+Vector3.new(0,6,0),pos)
-            camera.FieldOfView=48
+    -- Hover with constant small balance corrections until a shell is selected.
+    task.spawn(function()
+        local tick=0
+        while pendingConsciousness and pendingConsciousness.echo do
+            tick+=1
+            local st=pendingConsciousness
+            local t=tick/60
+            local pos=st.echo:GetPivot().Position+Vector3.new(math.sin(t*1.7)*0.07,math.sin(t*2.2)*0.05,math.cos(t*1.4)*0.07)
+            st.echo:PivotTo(CFrame.new(pos)*entry.Rotation*CFrame.Angles(math.rad(4*math.sin(t*2.4)),math.rad(9*math.sin(t*0.8)),math.rad(6*math.sin(t*1.9))))
+            poseConsciousnessEcho(st.echo,"float",t)
+            camera.CFrame=CFrame.lookAt(pos+Vector3.new(0,1,15),pos+Vector3.new(0,0,0))
             task.wait(1/60)
         end
-
-        -- TOSS: a cubic flight path throws the echo diagonally across the gap,
-        -- then curves it down and straightens it into the destination chamber.
-        local p0=riseFinish
-        local p3=destinationPivot.Position+Vector3.new(0,1.2,0)
-        local travel=Vector3.new(p3.X-p0.X,0,p3.Z-p0.Z)
-        local travelDir=travel.Magnitude>0.01 and travel.Unit or destinationPivot.LookVector
-        local p1=p0+travelDir*math.max(18,travel.Magnitude*0.34)+Vector3.new(0,24,0)
-        local p2=p3-travelDir*math.max(10,travel.Magnitude*0.18)+Vector3.new(0,62,0)
-        local tossFrames=40
-        for frame=1,tossFrames do
-            local t=frame/tossFrames
-            local inv=1-t
-            local pos=p0*(inv^3)+p1*(3*inv*inv*t)+p2*(3*inv*t*t)+p3*(t^3)
-            local tangent=(p1-p0)*(3*inv*inv)+(p2-p1)*(6*inv*t)+(p3-p2)*(3*t*t)
-            local direction=tangent.Magnitude>0.01 and tangent.Unit or -Vector3.yAxis
-            local roll=math.sin(t*math.pi)*math.rad(24)*(1-t*0.35)
-            local pitch=math.sin(t*math.pi*2)*math.rad(8)
-            echo:PivotTo(CFrame.lookAt(pos,pos+direction)*CFrame.Angles(pitch,0,roll))
-            poseConsciousnessEcho(echo,"toss",t)
-            local cameraOffset=-direction*13+Vector3.new(0,5,0)
-            camera.CFrame=CFrame.lookAt(pos+cameraOffset,pos+Vector3.new(0,1.4,0))
-            camera.FieldOfView=48+10*math.sin(t*math.pi)
-            task.wait(1/60)
-        end
-
-        -- The echo is swallowed by the destination shell before the real body
-        -- appears there. Fade the blue silhouette into the chamber.
-        echo:PivotTo(destinationPivot)
-        for frame=1,6 do
-            local alpha=frame/6
-            for _,part in ipairs(echo:GetDescendants()) do
-                if part:IsA("BasePart") and part.Name~="HumanoidRootPart" then
-                    part.Transparency=0.38+0.62*alpha
-                end
-            end
-            local pos=destinationPivot.Position+destinationPivot.LookVector*(2.4*(1-alpha))
-                +Vector3.new(0,1.2*(1-alpha),0)
-            echo:PivotTo(CFrame.new(pos)*destinationPivot.Rotation)
-            camera.CFrame=CFrame.lookAt(
-                destinationPivot.Position+destinationPivot.LookVector*11+Vector3.new(0,5,0),
-                destinationPivot.Position+Vector3.new(0,2,0)
-            )
-            camera.FieldOfView=56+2*alpha
-            task.wait(1/60)
-        end
-        echo:Destroy()
-        echo=nil
-
-        -- Consciousness has arrived: move the real character into the shell.
-        character:PivotTo(destinationPivot)
-        characterRoot.AssemblyLinearVelocity=Vector3.zero
-        characterRoot.AssemblyAngularVelocity=Vector3.zero
-        for part,state in pairs(partStates) do
-            if part and part.Parent then
-                part.Anchored=state.anchored
-                part.LocalTransparencyModifier=state.localTransparency
-            end
-        end
-        characterHumanoid.PlatformStand=originalPlatformStand
-        characterHumanoid.AutoRotate=originalAutoRotate
-
-        if destination.occupant then
-            destination.occupant:Destroy()
-            destination.occupant=nil
-            destination.occupantHumanoid=nil
-        end
-
-        local destinationCamCF=CFrame.lookAt(
-            destinationPivot.Position+destinationPivot.LookVector*8+Vector3.new(0,3.5,0),
-            destinationPivot.Position+Vector3.new(0,2.5,0)
-        )
-        local camStart=camera.CFrame
-        for frame=1,48 do
-            local t=frame/48
-            local eased=t*t*(3-2*t)
-            camera.CFrame=camStart:Lerp(destinationCamCF,eased)
-            camera.FieldOfView=58
-            task.wait(1/60)
-        end
-        completed=true
     end)
 
-    -- Restore safely even if a client-side frame fails midway through.
-    if echo and echo.Parent then echo:Destroy() end
-    if not completed then
-        if character and character.Parent then
-            character:PivotTo(originalPivot)
-            for part,state in pairs(partStates) do
-                if part and part.Parent then
-                    part.Anchored=state.anchored
-                    part.LocalTransparencyModifier=state.localTransparency
-                end
-            end
-            if characterHumanoid and characterHumanoid.Parent then
-                characterHumanoid.PlatformStand=originalPlatformStand
-                characterHumanoid.AutoRotate=originalAutoRotate
-            end
-        end
-        warn("[SXB Shells] Consciousness transfer recovered:",err)
-    end
-
-    camera.CameraType=oldCameraType==Enum.CameraType.Scriptable and Enum.CameraType.Custom or oldCameraType
-    camera.CameraSubject=characterHumanoid
-    camera.FieldOfView=oldCameraFOV
-    if not completed and oldCameraType==Enum.CameraType.Scriptable then
-        camera.CFrame=oldCameraCF
-    end
-    currentShell=completed and destination or currentShell
-    transferBusy=false
-end
-
-function openWheel(sourceShell)
-    if transferBusy then return end
-    local available = {}
-    for _, record in ipairs(shells) do
-        if record.model.Parent then table.insert(available, record) end
-    end
-    if #available == 0 then return end
-
-    clearWheel()
     wheelGui = Instance.new("ScreenGui")
     wheelGui.Name = "SXB_ShellWheel"
     wheelGui.IgnoreGuiInset = true
@@ -1513,7 +1465,7 @@ function openWheel(sourceShell)
     dim.Text = ""
     dim.AutoButtonColor = false
     dim.Parent = wheelGui
-    dim.Activated:Connect(clearWheel)
+    dim.Active = false
 
     local title = Instance.new("TextLabel")
     title.BackgroundTransparency = 1
@@ -1612,9 +1564,8 @@ function openWheel(sourceShell)
         buttonCorner.CornerRadius = UDim.new(0, 7)
         buttonCorner.Parent = selectButton
         selectButton.Activated:Connect(function()
-            if record ~= sourceShell then
-                transferTo(sourceShell, record)
-            end
+            if record ~= sourceShell then transferTo(sourceShell, record)
+            else cancelPendingConsciousness() end
         end)
         table.insert(wheelItems, card)
     end
@@ -1626,11 +1577,11 @@ function openWheel(sourceShell)
     close.BackgroundColor3 = Color3.fromRGB(50, 60, 75)
     close.BorderSizePixel = 0
     close.Font = Enum.Font.GothamBold
-    close.Text = "CLOSE"
+    close.Text = "RETURN"
     close.TextColor3 = Color3.new(1, 1, 1)
     close.TextSize = 13
     close.Parent = wheelGui
-    close.Activated:Connect(clearWheel)
+    close.Activated:Connect(cancelPendingConsciousness)
 end
 
 -- Re-create the tools after respawn; the active shell body remains client-side.
