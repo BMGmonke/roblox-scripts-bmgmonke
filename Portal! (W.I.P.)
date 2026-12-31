@@ -2543,11 +2543,19 @@ end
 local function resetReceiver(o)
 if o.hiddenChar then setCharacterHidden(o.hiddenChar, false, o.hiddenCache or {}) end
 o.hiddenChar, o.hiddenCache, o.active = nil, nil, false
+o.probing = false
 o.history, o.symbols = {}, nil
 end
 
 local function processStable(p, o, pos, now)
 if not o.active then
+-- Hide the remote avatar as soon as a possible tick sequence begins,
+-- so the marker positions themselves are never rendered to this client.
+if not o.probing then
+o.probing = true
+o.hiddenChar, o.hiddenCache = p.Character, {}
+setCharacterHidden(o.hiddenChar, true, o.hiddenCache)
+end
 o.history = o.history or {}
 o.history[#o.history + 1] = pos
 while #o.history > 4 do table.remove(o.history, 1) end
@@ -2557,12 +2565,13 @@ local anchor = first - offsetFor(MARKERS[1])
 for j = 1, 4 do
 local code = (j - 1) * 4096 + MARKERS[j]
 local expected = anchor + offsetFor(code)
-if (o.history[j] - expected).Magnitude > 0.18 then return end
+if (o.history[j] - expected).Magnitude > 0.18 then
+resetReceiver(o)
+return
+end
 end
 o.active, o.anchor, o.symbols, o.expectedSeq = true, anchor, {}, 4
 o.started = now
-o.hiddenChar, o.hiddenCache = p.Character, {}
-setCharacterHidden(o.hiddenChar, true, o.hiddenCache)
 return
 end
 
