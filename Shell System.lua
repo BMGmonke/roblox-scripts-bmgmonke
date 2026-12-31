@@ -837,6 +837,15 @@ local function makeTool(name, color)
                     local pullStart=occupant:GetPivot()
                     local pullRotation=pullStart.Rotation
                     local uprightRotation=shellStart.Rotation
+                    local occupantGeometry={}
+                    for _,part in ipairs(occupant:GetDescendants()) do
+                        if part:IsA("BasePart") then
+                            table.insert(occupantGeometry,{
+                                localCF=pullStart:ToObjectSpace(part.CFrame),
+                                size=part.Size
+                            })
+                        end
+                    end
                     local pullRows={
                         {0.10,0.00,-18},{0.22,0.00,-24},{0.38,0.01,-30},
                         {0.58,0.02,-36},{0.82,0.03,-42},{1.08,0.04,-48},
@@ -852,6 +861,27 @@ local function makeTool(name, color)
                         uprightAlpha=uprightAlpha*uprightAlpha*(3-2*uprightAlpha)
                         local pullPosition=pullStart.Position+sideDirection*r[1]+Vector3.new(0,r[2],0)
                         local pullPose=pullRotation:Lerp(uprightRotation,uprightAlpha)
+                        -- As the body turns upright, solve its lowest corner against the floor.
+                        -- This avoids the clone clipping through the ground during extraction.
+                        if uprightAlpha>0 then
+                            local lowest=math.huge
+                            local targetPivot=CFrame.new(pullPosition)*pullPose
+                            for _,shape in ipairs(occupantGeometry) do
+                                local partCF=targetPivot*shape.localCF
+                                local half=shape.size*0.5
+                                for sx=-1,1,2 do
+                                    for sy=-1,1,2 do
+                                        for sz=-1,1,2 do
+                                            local corner=partCF:PointToWorldSpace(Vector3.new(
+                                                half.X*sx,half.Y*sy,half.Z*sz
+                                            ))
+                                            if corner.Y<lowest then lowest=corner.Y end
+                                        end
+                                    end
+                                end
+                            end
+                            pullPosition+=Vector3.new(0,(floorY-lowest)*uprightAlpha,0)
+                        end
                         occupant:PivotTo(CFrame.new(pullPosition)*pullPose)
                         if armJoint and armJoint.Parent then
                             armJoint.C0=armBase*CFrame.Angles(math.rad(r[3]),0,math.rad(-30))
