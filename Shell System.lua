@@ -1316,7 +1316,6 @@ local function transferTo(sourceShell, destination)
         local p1=p0+travelDir*math.max(18,travel.Magnitude*0.34)+Vector3.new(0,24,0)
         local p2=p3-travelDir*math.max(10,travel.Magnitude*0.18)+Vector3.new(0,62,0)
         local tossFrames=150
-        local lastPosition=p0
         for frame=1,tossFrames do
             local t=frame/tossFrames
             local inv=1-t
@@ -1329,7 +1328,6 @@ local function transferTo(sourceShell, destination)
             local cameraOffset=-direction*13+Vector3.new(0,5,0)
             camera.CFrame=CFrame.lookAt(pos+cameraOffset,pos+Vector3.new(0,1.4,0))
             camera.FieldOfView=48+10*math.sin(t*math.pi)
-            lastPosition=pos
             task.wait(1/60)
         end
 
