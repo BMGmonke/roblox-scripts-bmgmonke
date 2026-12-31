@@ -288,30 +288,114 @@ local function makeTool(name, color)
                     recover:Play()
                 end
 
-                -- Drop the stored occupant onto the floor, then trigger its non-graphic defeat.
+                -- Side impact: knock a panel loose, then turn the chamber toward the player.
+                local sidePanel = nearest.model:FindFirstChild("LeftRail")
+                if sidePanel and sidePanel:IsA("BasePart") then
+                    TweenService:Create(sidePanel, TweenInfo.new(0.18, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
+                        CFrame = sidePanel.CFrame * CFrame.new(-1.25, 0, 0) * CFrame.Angles(0, 0, math.rad(18))
+                    }):Play()
+                end
+                local shellPivot = nearest.model:GetPivot()
+                local towardPlayer = Vector3.new(root.Position.X, shellPivot.Position.Y, root.Position.Z)
+                local turnedPivot = CFrame.lookAt(shellPivot.Position, towardPlayer)
+                local shellMotion = Instance.new("CFrameValue")
+                shellMotion.Value = shellPivot
+                local shellMotionConnection = shellMotion:GetPropertyChangedSignal("Value"):Connect(function()
+                    if nearest.model.Parent then nearest.model:PivotTo(shellMotion.Value) end
+                end)
+                local turnTween = TweenService:Create(shellMotion, TweenInfo.new(0.32, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
+                    Value = turnedPivot
+                })
+                turnTween:Play()
+                turnTween.Completed:Wait()
+                shellMotionConnection:Disconnect()
+                shellMotion:Destroy()
+
+                -- Pull the stored occupant out in a stylized grab/takedown beat.
                 local occupant = nearest.occupant
                 if occupant then
                     local occupantHumanoid = occupant:FindFirstChildOfClass("Humanoid")
-                    for _, part in ipairs(occupant:GetDescendants()) do
-                        if part:IsA("BasePart") then
-                            part.Anchored = false
-                            part.CanCollide = part.Name ~= "HumanoidRootPart"
-                            part.CanTouch = false
+                    local occupantRoot = getRoot(occupant)
+                    if occupantRoot then
+                        local pullStart = occupant:GetPivot()
+                        local pullEnd = CFrame.lookAt(
+                            root.Position + root.CFrame.LookVector * 2.1 + Vector3.new(0, -0.15, 0),
+                            root.Position + root.CFrame.LookVector * 5
+                        )
+                        for _, part in ipairs(occupant:GetDescendants()) do
+                            if part:IsA("BasePart") then
+                                part.Anchored = true
+                                part.CanCollide = false
+                                part.CanTouch = false
+                            end
                         end
+                        local pullMotion = Instance.new("CFrameValue")
+                        pullMotion.Value = pullStart
+                        local pullConnection = pullMotion:GetPropertyChangedSignal("Value"):Connect(function()
+                            if occupant.Parent then occupant:PivotTo(pullMotion.Value) end
+                        end)
+                        local pullTween = TweenService:Create(pullMotion, TweenInfo.new(0.42, Enum.EasingStyle.Quart, Enum.EasingDirection.In), {
+                            Value = pullEnd
+                        })
+                        pullTween:Play()
+                        pullTween.Completed:Wait()
+                        pullConnection:Disconnect()
+                        pullMotion:Destroy()
+
+                        -- A forceful, non-graphic takedown followed by a toss.
+                        if shoulder then
+                            local grabPose = TweenService:Create(shoulder, TweenInfo.new(0.16, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+                                C0 = originalC0 * CFrame.Angles(math.rad(-35), 0, math.rad(-75))
+                            })
+                            grabPose:Play()
+                            grabPose.Completed:Wait()
+                        end
+                        local floorPosition = root.Position + root.CFrame.LookVector * 3 + Vector3.new(0, -2.4, 0)
+                        local fallPivot = CFrame.lookAt(floorPosition, floorPosition + root.CFrame.LookVector)
+                        local fallMotion = Instance.new("CFrameValue")
+                        fallMotion.Value = occupant:GetPivot()
+                        local fallConnection = fallMotion:GetPropertyChangedSignal("Value"):Connect(function()
+                            if occupant.Parent then occupant:PivotTo(fallMotion.Value) end
+                        end)
+                        local takedownTween = TweenService:Create(fallMotion, TweenInfo.new(0.28, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {
+                            Value = fallPivot * CFrame.Angles(math.rad(75), 0, math.rad(12))
+                        })
+                        takedownTween:Play()
+                        takedownTween.Completed:Wait()
+                        fallConnection:Disconnect()
+                        fallMotion:Destroy()
+
+                        if occupantHumanoid then
+                            occupantHumanoid.BreakJointsOnDeath = false
+                            occupantHumanoid.AutoRotate = false
+                            occupantHumanoid.PlatformStand = true
+                            occupantHumanoid.Health = 0
+                        end
+                        for _, part in ipairs(occupant:GetDescendants()) do
+                            if part:IsA("BasePart") then
+                                part.Anchored = false
+                                part.CanCollide = part.Name ~= "HumanoidRootPart"
+                                part.CanTouch = false
+                            end
+                        end
+                        if occupantRoot and occupantRoot.Parent then
+                            occupantRoot.AssemblyLinearVelocity = root.CFrame.LookVector * 17 + Vector3.new(0, 7, 0)
+                            occupantRoot.AssemblyAngularVelocity = Vector3.new(0, 5, 0)
+                        end
+                        task.wait(0.85)
+                        for _, part in ipairs(occupant:GetDescendants()) do
+                            if part:IsA("BasePart") then
+                                TweenService:Create(part, TweenInfo.new(0.45, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+                                    Transparency = 1
+                                }):Play()
+                            end
+                        end
+                        task.wait(0.5)
+                        occupant:Destroy()
                     end
-                    if occupantHumanoid then
-                        occupantHumanoid.AutoRotate = false
-                        occupantHumanoid.PlatformStand = true
-                        occupantHumanoid:ChangeState(Enum.HumanoidStateType.FallingDown)
-                    end
-                    task.wait(0.9)
-                    if occupantHumanoid and occupantHumanoid.Parent then
-                        occupantHumanoid.Health = 0
-                    end
-                    task.wait(0.75)
                 end
 
-                -- After the occupant has fallen and been defeated, burst the shell panels outward.
+                -- After the occupant is tossed and fades, burst the remaining shell panels outward.
                 local panelTweens = {}
                 for _, part in ipairs(nearest.model:GetDescendants()) do
                     if part:IsA("BasePart") then
