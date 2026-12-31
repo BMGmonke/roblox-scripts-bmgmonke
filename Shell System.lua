@@ -1157,17 +1157,16 @@ local function makeConsciousnessEcho(source, targetCF)
     local echo=cloneBody(source,targetCF,true)
     if not echo then return nil end
 
-    -- This is the travelling consciousness: no outfit, no accessories, only a
-    -- softly translucent blue body silhouette.
+    -- Turn the echo into six independently positioned pieces. Save each
+    -- piece's original offset before removing the character's joint network.
     for _,item in ipairs(echo:GetDescendants()) do
         if item:IsA("Shirt") or item:IsA("Pants") or item:IsA("ShirtGraphic")
             or item:IsA("Accessory") or item:IsA("CharacterMesh")
             or item:IsA("Decal") or item:IsA("Texture") then
             item:Destroy()
         elseif item:IsA("BasePart") then
-            -- Anchor only the root assembly. The limb parts stay joint-driven
-            -- so Motor6D.Transform can animate them independently in flight.
-            item.Anchored=item.Name=="HumanoidRootPart"
+            item:SetAttribute("SXB_BaseOffset",targetCF:ToObjectSpace(item.CFrame))
+            item.Anchored=true
             item.CanCollide=false
             item.CanTouch=false
             item.CanQuery=false
@@ -1176,15 +1175,17 @@ local function makeConsciousnessEcho(source, targetCF)
             item.Transparency=item.Name=="HumanoidRootPart" and 1 or 0.38
         end
     end
-
+    for _,item in ipairs(echo:GetDescendants()) do
+        if item:IsA("Motor6D") or item:IsA("Weld") or item:IsA("WeldConstraint") or item:IsA("BallSocketConstraint") then
+            item:Destroy()
+        end
+    end
     local echoHumanoid=echo:FindFirstChildOfClass("Humanoid")
     if echoHumanoid then
         echoHumanoid.DisplayDistanceType=Enum.HumanoidDisplayDistanceType.None
         echoHumanoid.PlatformStand=true
         echoHumanoid.AutoRotate=false
-        echoHumanoid:ChangeState(Enum.HumanoidStateType.Physics)
     end
-
     local highlight=Instance.new("Highlight")
     highlight.Name="SXB_ConsciousnessGlow"
     highlight.Adornee=echo
@@ -1194,68 +1195,49 @@ local function makeConsciousnessEcho(source, targetCF)
     highlight.OutlineTransparency=0.12
     highlight.DepthMode=Enum.HighlightDepthMode.Occluded
     highlight.Parent=echo
-
     echo.Name="SXB_ConsciousnessEcho"
     echo.Parent=shellFolder
     return echo
 end
 
 local function poseConsciousnessEcho(echo, phase, t)
-    -- Joint offsets are intentionally phase-specific: unstable float, then a
-    -- strong backward drag with distal joints lagging behind the torso.
-    for _,joint in ipairs(echo:GetDescendants()) do
-        if joint:IsA("Motor6D") and joint.Part1 then
-            local n=string.lower(joint.Name)
-            local part=string.lower(joint.Part1.Name)
-            local side=(string.find(n,"left") or string.find(part,"left")) and -1 or 1
-            local isArm=string.find(n,"shoulder") or string.find(n,"elbow") or string.find(n,"wrist")
-                or string.find(part,"arm") or string.find(part,"hand")
-            local isLeg=string.find(n,"hip") or string.find(n,"knee") or string.find(n,"ankle")
-                or string.find(part,"leg") or string.find(part,"foot")
-            local phaseOffset=(side*0.55)+(string.find(n,"elbow") and 0.8 or 0)
-                +(string.find(n,"wrist") and 1.3 or 0)+(string.find(n,"knee") and 0.9 or 0)
-                +(string.find(n,"ankle") and 1.4 or 0)
-            local beat=math.sin(t*math.pi*2+phaseOffset)
-            local x,y,z=0,0,0
-            if phase=="rise" then
-                if isArm then
-                    x=-0.35+0.16*beat; y=side*0.10; z=side*(0.28+0.12*beat)
-                    if string.find(n,"elbow") then x=x-0.42 end
-                    if string.find(n,"wrist") then x=x+0.20; z=z+side*0.12 end
-                elseif isLeg then
-                    x=0.18+0.16*beat; z=side*0.06
-                    if string.find(n,"knee") then x=x+0.30 end
-                    if string.find(n,"ankle") then x=x-0.20 end
-                elseif string.find(n,"neck") then x=-0.08+0.05*beat; z=0.04*beat
-                elseif string.find(n,"waist") or string.find(n,"root") then x=0.06*beat; z=0.04*beat end
-            elseif phase=="float" then
-                if isArm then
-                    x=-0.18+0.26*beat; y=side*(0.12+0.12*beat); z=side*(0.22+0.20*beat)
-                    if string.find(n,"elbow") then x=x-0.32+0.12*math.sin(t*3+side) end
-                    if string.find(n,"wrist") then x=x+0.22*beat; z=z+side*0.14 end
-                elseif isLeg then
-                    x=0.12+0.22*math.sin(t*2.1+phaseOffset); y=side*0.06
-                    if string.find(n,"knee") then x=x+0.38+0.12*beat end
-                    if string.find(n,"ankle") then x=x-0.22+0.10*beat end
-                elseif string.find(n,"neck") then x=-0.12+0.08*math.sin(t*1.7); y=0.10*math.sin(t*0.8)
-                elseif string.find(n,"waist") or string.find(n,"root") then x=0.08*math.sin(t*2.4); z=0.10*math.sin(t*1.8) end
-            elseif phase=="dive" then
-                local snap=math.clamp(t*1.8,0,1)
-                if isArm then
-                    -- Shoulder is pulled overhead first; elbow and wrist lag.
-                    x=-1.05*snap+0.18*beat
-                    y=side*(0.16+0.08*beat)
-                    z=side*(0.42*snap+0.14*beat)
-                    if string.find(n,"elbow") then x=x+0.62+0.18*math.sin(t*8+side) end
-                    if string.find(n,"wrist") then x=x+0.34+0.20*math.sin(t*10+side); z=z+side*0.18 end
-                elseif isLeg then
-                    x=0.55*snap+0.14*beat; y=side*0.06
-                    if string.find(n,"knee") then x=x+0.62+0.16*math.sin(t*8+side) end
-                    if string.find(n,"ankle") then x=x-0.32+0.18*math.sin(t*10+side) end
-                elseif string.find(n,"neck") then x=-0.18+0.10*beat
-                elseif string.find(n,"waist") or string.find(n,"root") then x=-0.20*snap+0.05*beat end
+    -- Every limb is positioned separately; the head and torso also get
+    -- independent offsets. No Motor6D chain can pull the pieces back together.
+    local root=echo:FindFirstChild("HumanoidRootPart")
+    local base=root and root.CFrame or echo:GetPivot()
+    for _,part in ipairs(echo:GetDescendants()) do
+        if part:IsA("BasePart") and part.Name~="HumanoidRootPart" then
+            local saved=part:GetAttribute("SXB_BaseOffset")
+            if typeof(saved)=="CFrame" then
+                local n=string.lower(part.Name)
+                local left=string.find(n,"left")~=nil
+                local side=left and -1 or 1
+                local arm=string.find(n,"arm") or string.find(n,"hand")
+                local leg=string.find(n,"leg") or string.find(n,"foot")
+                local head=string.find(n,"head")~=nil
+                local beat=math.sin(t*7+(left and 0 or 1.7)+(leg and 1.1 or 0))
+                local x,y,z=0,0,0
+                local gap=0
+                if phase=="rise" then
+                    if arm then x=-0.55+0.22*beat; z=side*(0.32+0.18*beat); gap=0.16
+                    elseif leg then x=0.30+0.25*beat; z=side*0.08; gap=0.18
+                    elseif head then x=-0.10+0.08*beat; gap=0.08
+                    else x=0.06*beat; gap=0.12 end
+                elseif phase=="float" then
+                    if arm then x=-0.30+0.42*beat; z=side*(0.42+0.18*beat); gap=0.22
+                    elseif leg then x=0.18+0.34*beat; z=side*0.12; gap=0.24
+                    elseif head then x=-0.14+0.10*beat; y=0.08*math.sin(t*1.4)
+                    else x=0.08*math.sin(t*2.4); z=0.10*math.sin(t*1.8) end
+                elseif phase=="dive" then
+                    local snap=math.clamp(t*1.8,0,1)
+                    if arm then x=-1.05*snap+0.25*beat; z=side*(0.55+0.18*beat); gap=0.32
+                    elseif leg then x=0.65*snap+0.28*beat; z=side*0.14; gap=0.30
+                    elseif head then x=-0.20+0.12*beat; gap=0.10
+                    else x=-0.20*snap+0.05*beat end
+                end
+                local drift=base:VectorToWorldSpace(Vector3.new(side*gap,0,0))
+                part.CFrame=base*saved*CFrame.new(drift)*CFrame.Angles(x,y,z)
             end
-            joint.Transform=CFrame.Angles(x,y,z)
         end
     end
 end
@@ -1649,14 +1631,14 @@ function openWheel(sourceShell)
     wheelFrame=Instance.new("Frame")
     wheelFrame.Name="ActualShellWheel"
     wheelFrame.AnchorPoint=Vector2.new(0.5,0.5)
-    wheelFrame.Size=UDim2.fromOffset(390,410)
-    wheelFrame.Position=UDim2.new(1.35,0,0.5,0)
+    wheelFrame.Size=UDim2.fromOffset(300,320)
+    wheelFrame.Position=UDim2.new(1.25,0,0.5,0)
     wheelFrame.BackgroundTransparency=1
     wheelFrame.Parent=wheelGui
     local wheelScale=Instance.new("UIScale")
-    wheelScale.Scale=math.max(0.55,math.min(0.82,camera.ViewportSize.X/900))
+    wheelScale.Scale=math.max(0.48,math.min(0.68,camera.ViewportSize.X/1100))
     wheelScale.Parent=wheelFrame
-    local wheelTargetX=camera.ViewportSize.X<700 and 0.68 or 0.76
+    local wheelTargetX=camera.ViewportSize.X<700 and 0.70 or 0.78
 
     local heading=Instance.new("TextLabel")
     heading.BackgroundTransparency=1
@@ -1682,7 +1664,7 @@ function openWheel(sourceShell)
     disc.Name="WheelDisc"
     disc.AnchorPoint=Vector2.new(0.5,0.5)
     disc.Position=UDim2.fromScale(0.5,0.56)
-    disc.Size=UDim2.fromOffset(320,320)
+    disc.Size=UDim2.fromOffset(240,240)
     disc.BackgroundColor3=Color3.fromRGB(13,25,39)
     disc.BackgroundTransparency=0.08
     disc.BorderSizePixel=0
@@ -1703,7 +1685,7 @@ function openWheel(sourceShell)
         spoke.Name="SliceDivider_"..sliceIndex
         spoke.AnchorPoint=Vector2.new(0,0.5)
         spoke.Position=UDim2.fromScale(0.5,0.5)
-        spoke.Size=UDim2.fromOffset(151,2)
+        spoke.Size=UDim2.fromOffset(113,2)
         spoke.Rotation=math.deg(boundaryAngle)
         spoke.BackgroundColor3=Color3.fromRGB(65,145,180)
         spoke.BackgroundTransparency=0.18
@@ -1715,7 +1697,7 @@ function openWheel(sourceShell)
     local inner=Instance.new("Frame")
     inner.AnchorPoint=Vector2.new(0.5,0.5)
     inner.Position=UDim2.fromScale(0.5,0.5)
-    inner.Size=UDim2.fromOffset(96,96)
+    inner.Size=UDim2.fromOffset(70,70)
     inner.BackgroundColor3=Color3.fromRGB(5,13,24)
     inner.BorderSizePixel=0
     inner.ZIndex=3\n    inner.Parent=disc
@@ -1736,10 +1718,10 @@ function openWheel(sourceShell)
     hub.Parent=inner
 
     local count=#available
-    local radius=112
+    local radius=82
     for index,record in ipairs(available) do
         local angle=(-math.pi/2)+(index-1)*(2*math.pi/math.max(count,1))
-        local x=0.5+math.cos(angle)*radius/320
+        local x=0.5+math.cos(angle)*radius/240
         local y=0.5+math.sin(angle)*radius/320
         local node=Instance.new("Frame")
         node.Name="WheelNode_"..record.id
