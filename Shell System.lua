@@ -728,7 +728,7 @@ local function makeTool(name, color)
                         Waist={r=Vector3.new(-r[4]*0.25,0,0)}
                     })
                     cameraAt(r[5],r[6],r[7],0,2.0,0,r[8])
-                    if i==9 then
+                    if i==10 then
                         local blast=Instance.new("Explosion")
                         blast.Position=shellCenter+sideDirection*2.8+Vector3.new(0,1.8,0)
                         blast.BlastRadius=8
@@ -818,6 +818,7 @@ local function makeTool(name, color)
                     end
                     local pullStart=occupant:GetPivot()
                     local pullRotation=pullStart.Rotation
+                    local uprightRotation=shellStart.Rotation
                     local pullRows={
                         {0.10,0.00,-18},{0.22,0.00,-24},{0.38,0.01,-30},
                         {0.58,0.02,-36},{0.82,0.03,-42},{1.08,0.04,-48},
@@ -827,7 +828,13 @@ local function makeTool(name, color)
                         {3.20,0.23,-94}
                     }
                     playRows(pullRows,function(r)
-                        occupant:PivotTo(CFrame.new(pullStart.Position+sideDirection*r[1]+Vector3.new(0,r[2],0))*pullRotation)
+                        -- First drag the body clear of the wreck, then roll it upright
+                        -- as it reaches open ground instead of leaving it sideways.
+                        local uprightAlpha=math.clamp((r[1]-0.72)/2.48,0,1)
+                        uprightAlpha=uprightAlpha*uprightAlpha*(3-2*uprightAlpha)
+                        local pullPosition=pullStart.Position+sideDirection*r[1]+Vector3.new(0,r[2],0)
+                        local pullPose=pullRotation:Lerp(uprightRotation,uprightAlpha)
+                        occupant:PivotTo(CFrame.new(pullPosition)*pullPose)
                         if armJoint and armJoint.Parent then
                             armJoint.C0=armBase*CFrame.Angles(math.rad(r[3]),0,math.rad(-30))
                         end
@@ -842,8 +849,6 @@ local function makeTool(name, color)
                     animateDissolve(occupant,occupant:GetPivot().Position)
                     occupant:Destroy()
                 end
-                clearPose()
-
                 clearPose()
 
                 -- Let the burning wreck remain visible briefly, then clear it.
