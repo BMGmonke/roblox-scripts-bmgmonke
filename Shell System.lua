@@ -403,7 +403,7 @@ local function transferTo(sourceShell, destination)
 
     camera.CameraType = Enum.CameraType.Scriptable
     local approachCF = CFrame.lookAt(
-        transferrerPivot.Position + transferrerPivot.LookVector * -9 + Vector3.new(0, 4, 0),
+        transferrerPivot.Position + transferrerPivot.LookVector * 9 + Vector3.new(0, 4, 0),
         transferrerPivot.Position + Vector3.new(0, 3, 0)
     )
     camera.CFrame = oldCameraCF
@@ -434,7 +434,7 @@ local function transferTo(sourceShell, destination)
     end
 
     local destinationCamCF = CFrame.lookAt(
-        destinationPivot.Position + destinationPivot.LookVector * -9 + Vector3.new(0, 4, 0),
+        destinationPivot.Position + destinationPivot.LookVector * 9 + Vector3.new(0, 4, 0),
         destinationPivot.Position + Vector3.new(0, 3, 0)
     )
     local swapTween = TweenService:Create(camera, TweenInfo.new(0.8, Enum.EasingStyle.Quart, Enum.EasingDirection.InOut), {
