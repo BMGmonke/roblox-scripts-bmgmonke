@@ -453,7 +453,7 @@ local function makeTool(name, color)
                 local faceTarget = root.Position + Vector3.new(0, 1.45, 0)
                 local faceCamera = root.Position + root.CFrame.LookVector * 4.3 + Vector3.new(0, 1.65, 0)
                 closeShot(faceCamera, faceTarget, 52)
-                frames(10, function(frame, alpha)
+                frames(4, function(frame, alpha)
                     local p = faceCamera + Vector3.new(0, 0.12 * alpha, 0)
                     deleteCamera.CFrame = CFrame.lookAt(p, faceTarget)
                 end)
@@ -489,7 +489,9 @@ local function makeTool(name, color)
                     end
                     setPose(pose)
                 end)
+                root.CFrame = root.CFrame + root.CFrame.LookVector * 0.65
                 dustBurst(shellCenter + Vector3.new(0, 1.2, 0), 18)
+                task.wait(0.16)
 
                 -- Tip around the near bottom edge. The base edge becomes the
                 -- ground contact, so the wide base cannot rotate underneath the floor.
@@ -510,16 +512,19 @@ local function makeTool(name, color)
                     shellCenter + sideDirection * 7.0 + Vector3.new(0, 3.0, 5.5),
                     shellCenter + sideDirection * 3.0 + Vector3.new(0, 2.5, 0)
                 )
-                frames(18, function(frame, alpha)
+                frames(10, function(frame, alpha)
                     local angle = math.rad(90) * alpha
                     local transform = tipPivot * CFrame.Angles(0, 0, -angle) * tipPivot:Inverse()
                     shellModel:PivotTo(transform * shellStart)
+                    local retreat = char:GetPivot()
+                    char:PivotTo(retreat + sideDirection * (0.055 * frame))
                     local p = tipCameraFrom.Position:Lerp(tipCameraTo.Position, alpha)
                     local look = tipCameraFrom.LookVector:Lerp(tipCameraTo.LookVector, alpha).Unit
                     deleteCamera.CFrame = CFrame.lookAt(p, p + look)
                     deleteCamera.FieldOfView = 58
                 end)
                 shellModel:PivotTo(fallenCF)
+                task.wait(0.18)
                 dustBurst(shellCenter + sideDirection * 3.0 + Vector3.new(0, 0.3, 0), 24)
 
                 -- Start fire and smoke on the fallen machine.
@@ -558,16 +563,18 @@ local function makeTool(name, color)
                     Waist = {r = Vector3.new(-20, 0, 0)},
                     Neck = {r = Vector3.new(-18, 0, 0)}
                 }
-                frames(6, function(frame, alpha)
+                frames(4, function(frame, alpha)
                     local pose = {}
                     for key, goal in pairs(flinch) do pose[key] = {r = goal.r * alpha} end
                     setPose(pose)
+                    char:PivotTo(char:GetPivot() + sideDirection * (0.08 * alpha))
                     local p = root.Position + Vector3.new(0, 0.15 * alpha, 0)
                     deleteCamera.CFrame = CFrame.lookAt(
                         p + root.CFrame.LookVector * 4.0 + Vector3.new(0, 1.7, 0),
                         root.Position + Vector3.new(0, 1.4, 0)
                     )
                 end)
+                task.wait(0.18)
 
                 -- Leap away. The explosion is triggered after nine 18fps
                 -- frames (half a second) have elapsed from the leap's start.
@@ -623,7 +630,9 @@ local function makeTool(name, color)
                 )
                 deleteCamera.CFrame = wreckCamera
                 deleteCamera.FieldOfView = 58
-                frames(8, function(frame, alpha)
+                char:PivotTo(char:GetPivot() + sideDirection * 0.8)
+                task.wait(0.22)
+                frames(5, function(frame, alpha)
                     blackout.BackgroundTransparency = alpha
                 end)
                 blackoutGui:Destroy()
@@ -634,7 +643,7 @@ local function makeTool(name, color)
                     shellCenter + sideDirection * 5.2 + Vector3.new(0, 0.1, 0),
                     shellCenter + sideDirection * 2.0 + Vector3.new(0, 1.0, 0)
                 )
-                frames(12, function(frame, alpha)
+                frames(7, function(frame, alpha)
                     local smooth = alpha * alpha * (3 - 2 * alpha)
                     local pos = approachStart.Position:Lerp(approachEnd.Position, smooth)
                     local rot = approachStart.Rotation:Lerp(approachEnd.Rotation, smooth)
@@ -683,7 +692,7 @@ local function makeTool(name, color)
                         LeftShoulder = {r = Vector3.new(18, 0, 32)},
                         LeftElbow = {r = Vector3.new(0, 0, 35)}
                     }
-                    frames(8, function(frame, alpha)
+                    frames(5, function(frame, alpha)
                         local pose = {}
                         for key, goal in pairs(reachPose) do pose[key] = {r = goal.r * alpha} end
                         setPose(pose)
@@ -697,7 +706,7 @@ local function makeTool(name, color)
                         pullFrom.Position + sideDirection * 6.0 + Vector3.new(0, 0.25, 0)
                     )
                     local uprightRotation = pullEnd.Rotation
-                    frames(22, function(frame, alpha)
+                    frames(12, function(frame, alpha)
                         local smooth = alpha * alpha * (3 - 2 * alpha)
                         local pos = pullFrom.Position:Lerp(pullEnd.Position, smooth)
                         local rot = pullFrom.Rotation:Lerp(uprightRotation, smooth)
