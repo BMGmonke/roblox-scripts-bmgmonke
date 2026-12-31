@@ -1389,15 +1389,55 @@ function openWheel(sourceShell)
 
     setupButton.Activated:Wait()
     setupGui:Destroy()
-    humanoid.WalkSpeed=0
+
+    -- WALK-IN: keep the real character visible and moving before entering the
+    -- chamber. The old sequence froze the player and teleported straight inside.
+    camera.CameraType=Enum.CameraType.Scriptable
+    camera.FieldOfView=62
+    humanoid.AutoRotate=true
+    humanoid.WalkSpeed=10
     humanoid.JumpPower=0
     humanoid.JumpHeight=0
+    local face=sourceShell.cf.LookVector
+    local approach=sourceShell.cf:PointToWorldSpace(Vector3.new(0,0,-5.4))
+    local walkStart=os.clock()
+    local walkDone=false
+    task.spawn(function()
+        humanoid:MoveTo(approach)
+        humanoid.MoveToFinished:Wait()
+        walkDone=true
+    end)
+    while not walkDone and os.clock()-walkStart<3.2 do
+        local p=root.Position
+        camera.CFrame=CFrame.lookAt(
+            p-face*8+Vector3.new(0,3.0,0),
+            p+face*1.8+Vector3.new(0,2.2,0)
+        )
+        task.wait(1/60)
+    end
+    humanoid:MoveTo(approach)
+    task.wait(0.18)
+
+    -- The chamber's front glass is a visual panel, not a collision wall.
+    if sourceShell.glass then sourceShell.glass.CanCollide=false end
+    humanoid.WalkSpeed=7
+    local chamberStep=sourceShell.cf:PointToWorldSpace(Vector3.new(0,0,-0.65))
+    local stepStart=root.Position
+    for frame=1,24 do
+        local t=frame/24
+        local eased=t*t*(3-2*t)
+        local p=stepStart:Lerp(chamberStep,eased)
+        character:PivotTo(CFrame.lookAt(p,p+face))
+        camera.CFrame=CFrame.lookAt(
+            p-face*6.8+Vector3.new(0,2.9,0),
+            p+face*1.5+Vector3.new(0,2.1,0)
+        )
+        task.wait(1/60)
+    end
+    humanoid.WalkSpeed=0
     humanoid.AutoRotate=false
     root.Anchored=true
-    camera.CameraType=Enum.CameraType.Scriptable
-    camera.FieldOfView=58
     character:PivotTo(entry)
-    local face=entry.LookVector
     local stagedPos=entry.Position
     camera.CFrame=CFrame.lookAt(
         stagedPos-face*7+Vector3.new(0,3.1,0),
