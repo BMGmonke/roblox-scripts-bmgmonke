@@ -2425,7 +2425,36 @@ if hum.MoveDirection.Magnitude > 0.05 or root.AssemblyLinearVelocity.Magnitude >
 
 local originalCF, originalVelocity = root.CFrame, root.AssemblyLinearVelocity
 local oldAutoRotate, oldWalkSpeed, oldJumpPower = hum.AutoRotate, hum.WalkSpeed, hum.JumpPower
+local oldCameraSubject = camera.CameraSubject
 local hiddenCache = {}
+
+-- Keep a stationary local visual copy while the real character carries the ticks.
+local proxy
+local proxyHum
+local cloneOK, cloneErr = pcall(function()
+    char.Archivable = true
+    proxy = char:Clone()
+    char.Archivable = false
+    proxy.Name = "PortalLocalCameraProxy"
+    for _, d in proxy:GetDescendants() do
+        if d:IsA("Script") or d:IsA("LocalScript") then
+            d:Destroy()
+        elseif d:IsA("BasePart") then
+            d.Anchored = true
+            d.CanCollide, d.CanTouch, d.CanQuery = false, false, false
+            d.AssemblyLinearVelocity, d.AssemblyAngularVelocity = Vector3.zero, Vector3.zero
+        end
+    end
+    proxyHum = proxy:FindFirstChildOfClass("Humanoid")
+    if not proxyHum then error("proxy humanoid missing") end
+    proxy.Parent = folder
+    camera.CameraSubject = proxyHum
+end)
+if not cloneOK then
+    if proxy then proxy:Destroy() end
+    warn("PORTAL camera proxy failed:", cloneErr)
+    return false
+end
 local anchor = originalCF.Position - offsetFor(MARKERS[1])
 local symbols = makeSymbols(packet)
 local burstStarted = os.clock()
@@ -2465,6 +2494,8 @@ if hum.Parent then
 hum.AutoRotate, hum.WalkSpeed, hum.JumpPower = oldAutoRotate, oldWalkSpeed, oldJumpPower
 end
 setCharacterHidden(char, false, hiddenCache)
+camera.CameraSubject = oldCameraSubject or hum
+if proxy then proxy:Destroy() end
 if not ok then warn("PORTAL movement transmit interrupted:", err) end
 return ok
 end
