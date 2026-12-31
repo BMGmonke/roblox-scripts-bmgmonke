@@ -630,20 +630,40 @@ local function makeTool(name, color)
                     occupant:Destroy()
                 end
 
-                -- Finish with the machine collapsing out of frame.
-                shot(shellCenter + Vector3.new(0, 5, 9), shellCenter, 0.6)
+                -- Final close-up: frame-step the fallen shell breaking into
+                -- small pieces, keeping the camera on the action.
+                local finishFrom = CFrame.lookAt(
+                    shellCenter + sideDirection * 3.0 + Vector3.new(0, 1.3, 2.2),
+                    shellCenter + sideDirection * 1.0 + Vector3.new(0, 0.8, 0))
+                local finishTo = CFrame.lookAt(
+                    shellCenter + sideDirection * 4.2 + Vector3.new(0, 1.0, 1.4),
+                    shellCenter + sideDirection * 1.8 + Vector3.new(0, 0.5, 0))
+                local looseParts = {}
                 for _, part in ipairs(shellModel:GetDescendants()) do
                     if part:IsA("BasePart") then
-                        local direction = part.Position - shellModel:GetPivot().Position
-                        if direction.Magnitude < 0.05 then direction = Vector3.new(0, 1, 0) end
-                        TweenService:Create(part, TweenInfo.new(0.65, Enum.EasingStyle.Back, Enum.EasingDirection.In), {
-                            CFrame = part.CFrame + direction.Unit * 2.2,
-                            Transparency = 1,
-                            Size = part.Size * 0.25
-                        }):Play()
+                        looseParts[#looseParts + 1] = {
+                            part = part,
+                            cf = part.CFrame,
+                            size = part.Size,
+                            transparency = part.Transparency,
+                            offset = part.Position - shellModel:GetPivot().Position
+                        }
                     end
                 end
-                task.wait(0.7)
+                frames(12, function(frame, alpha)
+                    local pos = finishFrom.Position:Lerp(finishTo.Position, alpha)
+                    local look = finishFrom.LookVector:Lerp(finishTo.LookVector, alpha).Unit
+                    deleteCamera.CFrame = CFrame.lookAt(pos, pos + look)
+                    deleteCamera.FieldOfView = 34 + alpha * 3
+                    for _, item in ipairs(looseParts) do
+                        if item.part.Parent then
+                            item.part.CFrame = item.cf + item.offset.Unit * (2.0 * alpha)
+                            item.part.Size = item.size * (1 - 0.7 * alpha)
+                            item.part.Transparency = item.transparency + (1 - item.transparency) * alpha
+                        end
+                    end
+                end)
+                task.wait(FRAME * 2)
                 shellModel:Destroy()
                 if occupant and occupant.Parent then occupant:Destroy() end
                 for name, joint in pairs(joints) do
