@@ -551,7 +551,7 @@ local function makeTool(name, color)
                         deleteCamera.CFrame=deleteCamera.CFrame*CFrame.new(shake,0,0)
                     end
                 end)
-                dustBurst(shellCenter+sideDirection*2.8+Vector3.new(0,1.1,0),18)
+                dustBurst(shellCenter+sideDirection*2.8+Vector3.new(0,2.5,0),18)
                 task.wait(0.08)
 
                 -- 04 / TOPPLE: accelerate from the hit, pass the balance point, then settle onto its side.
