@@ -437,11 +437,14 @@ local function makeTool(name, color)
                     for _, item in ipairs(motes) do if item.part.Parent then item.part:Destroy() end end
                 end
 
+                local recoveryPivot=char:GetPivot()
+                local blackoutGui=nil
+                local cinematicOk,cinematicError=pcall(function()
                 -- DELETE CINEMATIC V3: authored frame-by-frame with per-frame floor-contact solving.
                 -- The shell is never cloned; its occupant follows the same rigid transform until pulled free.
                 local sideDirection = shellStart.RightVector
                 local forwardDirection = shellStart.LookVector
-                local startPivot = char:GetPivot()
+                local startPivot = recoveryPivot
                 local startPosition = startPivot.Position
                 local stagingPosition = shellCenter + sideDirection * 5.3
                 stagingPosition = Vector3.new(stagingPosition.X, startPosition.Y, stagingPosition.Z)
@@ -725,7 +728,7 @@ local function makeTool(name, color)
                 task.wait(0.10)
 
                 -- The blackout layer is ready before the leap so the blast can trigger it immediately.
-                local blackoutGui=Instance.new("ScreenGui")
+                blackoutGui=Instance.new("ScreenGui")
                 blackoutGui.Name="SXB_DeleteBlackout"
                 blackoutGui.IgnoreGuiInset=true
                 blackoutGui.DisplayOrder=100000
@@ -995,8 +998,24 @@ local function makeTool(name, color)
                     58
                 )
                 task.wait(0.65)
-                shellModel:Destroy()
+                end)
+
+                -- Always restore player, camera, joints, and transient effects, even if a frame errors.
+                if not cinematicOk then
+                    warn("[SXB Shells] Delete cinematic recovered from error:",cinematicError)
+                    if char and char.Parent then char:PivotTo(recoveryPivot) end
+                    if root and root.Parent then
+                        root.AssemblyLinearVelocity=Vector3.zero
+                        root.AssemblyAngularVelocity=Vector3.zero
+                    end
+                end
+                if shellModel and shellModel.Parent then shellModel:Destroy() end
                 if blackoutGui and blackoutGui.Parent then blackoutGui:Destroy() end
+                for _,effect in ipairs(Workspace:GetDescendants()) do
+                    if effect.Name=="SXB_DustPuff" or effect.Name=="SXB_DisassemblyMote" then
+                        effect:Destroy()
+                    end
+                end
                 for name, joint in pairs(joints) do
                     if joint.Parent and bases[name] then joint.C0 = bases[name] end
                 end
