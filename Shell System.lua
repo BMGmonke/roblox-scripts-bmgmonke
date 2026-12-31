@@ -288,18 +288,30 @@ local function makeTool(name, color)
                     recover:Play()
                 end
 
-                -- Burst the shell panels outward and fade the occupant away.
+                -- Drop the stored occupant onto the floor, then trigger its non-graphic defeat.
                 local occupant = nearest.occupant
                 if occupant then
+                    local occupantHumanoid = occupant:FindFirstChildOfClass("Humanoid")
                     for _, part in ipairs(occupant:GetDescendants()) do
                         if part:IsA("BasePart") then
-                            TweenService:Create(part, TweenInfo.new(0.32, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {
-                                Transparency = 1,
-                                Size = part.Size * 0.15
-                            }):Play()
+                            part.Anchored = false
+                            part.CanCollide = part.Name ~= "HumanoidRootPart"
+                            part.CanTouch = false
                         end
                     end
+                    if occupantHumanoid then
+                        occupantHumanoid.AutoRotate = false
+                        occupantHumanoid.PlatformStand = true
+                        occupantHumanoid:ChangeState(Enum.HumanoidStateType.FallingDown)
+                    end
+                    task.wait(0.9)
+                    if occupantHumanoid and occupantHumanoid.Parent then
+                        occupantHumanoid.Health = 0
+                    end
+                    task.wait(0.75)
                 end
+
+                -- After the occupant has fallen and been defeated, burst the shell panels outward.
                 local panelTweens = {}
                 for _, part in ipairs(nearest.model:GetDescendants()) do
                     if part:IsA("BasePart") then
