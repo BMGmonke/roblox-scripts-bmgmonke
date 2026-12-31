@@ -876,17 +876,17 @@ local function makeTool(name, color)
                         end
                     end
                     local pullRows={
-                        {0.10,0.00,-18},{0.22,0.00,-24},{0.38,0.01,-30},
-                        {0.58,0.02,-36},{0.82,0.03,-42},{1.08,0.04,-48},
-                        {1.36,0.06,-54},{1.66,0.08,-60},{1.96,0.10,-66},
-                        {2.24,0.12,-72},{2.50,0.14,-78},{2.72,0.16,-82},
-                        {2.90,0.18,-86},{3.04,0.20,-90},{3.14,0.22,-92},
-                        {3.20,0.23,-94}
+                        {0.12,0.00,-18},{0.26,0.00,-24},{0.44,0.01,-30},
+                        {0.68,0.02,-36},{0.96,0.03,-42},{1.28,0.04,-48},
+                        {1.64,0.06,-54},{2.02,0.08,-60},{2.40,0.10,-66},
+                        {2.76,0.12,-72},{3.10,0.14,-78},{3.40,0.16,-84},
+                        {3.64,0.18,-90},{3.82,0.22,-94},{3.94,0.26,-98},
+                        {4.00,0.30,-100}
                     }
                     playRows(pullRows,function(r)
                         -- First drag the body clear of the wreck, then roll it upright
                         -- as it reaches open ground instead of leaving it sideways.
-                        local uprightAlpha=math.clamp((r[1]-0.72)/2.48,0,1)
+                        local uprightAlpha=math.clamp((r[1]-0.72)/3.28,0,1)
                         uprightAlpha=uprightAlpha*uprightAlpha*(3-2*uprightAlpha)
                         local pullPosition=pullStart.Position+forwardDirection*r[1]+Vector3.new(0,r[2],0)
                         local pullPose=pullRotation:Lerp(uprightRotation,uprightAlpha)
