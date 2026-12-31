@@ -852,8 +852,19 @@ local function makeTool(name, color)
                         {0.950,-8,6,0},{0.975,-16,12,0},{0.990,-10,8,0},{0.995,0,0,0},
                         {0.998,0,0,0},{1.000,0,0,0}
                     }
-                    returnWalk(returnOrigin.Position,routeWaypoint,firstRouteRows,forwardDirection)
                     local turnRows={{0.969,0.249},{0.861,0.509},{0.649,0.760},{0.339,0.941},{0,1}}
+                    -- Turn away from the wreck before moving along its clear front edge.
+                    for _,row in ipairs(turnRows) do
+                        local facing=-sideDirection*row[1]+forwardDirection*row[2]
+                        char:PivotTo(CFrame.new(returnOrigin.Position)*CFrame.lookAt(
+                            returnOrigin.Position,returnOrigin.Position+facing
+                        ).Rotation)
+                        local turnCamera=returnOrigin.Position-facing*7.0+Vector3.new(0,3.0,0)+sideDirection*1.8
+                        deleteCamera.CFrame=CFrame.lookAt(turnCamera,returnOrigin.Position+Vector3.new(0,2.0,0))
+                        deleteCamera.FieldOfView=56
+                        task.wait(FRAME)
+                    end
+                    returnWalk(returnOrigin.Position,routeWaypoint,firstRouteRows,forwardDirection)
                     for _,row in ipairs(turnRows) do
                         local facing=forwardDirection*row[1]-sideDirection*row[2]
                         char:PivotTo(CFrame.new(routeWaypoint)*CFrame.lookAt(
