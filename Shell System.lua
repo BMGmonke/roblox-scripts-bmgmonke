@@ -46,7 +46,7 @@ local function getRoot(model)
 end
 
 local function getGroundCFrame()
-    local char = getCharacter()
+    local char = activeBody or getCharacter()
     local root = getRoot(char)
     if not root then return nil end
     local origin = root.Position + root.CFrame.LookVector * 10 + Vector3.new(0, 8, 0)
@@ -221,7 +221,7 @@ local function makeTool(name, color)
     tool.Activated:Connect(function()
         if transferBusy then return end
         if name == "Delete Shell" then
-            local char = getCharacter()
+            local char = activeBody or getCharacter()
             local root = getRoot(char)
             if not root then return end
             local nearest, best = nil, 18
@@ -398,7 +398,18 @@ local function transferTo(sourceShell, destination)
     end
 
     if sourceShell and sourceShell ~= destination then
-        storeBodyInShell(sourceShell, current)
+        if current == getCharacter() then
+            -- Never reparent the real Player.Character; keep a local stored copy in the source shell.
+            local storedBody = cloneBody(current, sourceShell.cf * CFrame.new(0, 1.2, 0), true)
+            if storedBody then
+                if sourceShell.occupant then sourceShell.occupant:Destroy() end
+                storedBody.Parent = sourceShell.model
+                sourceShell.occupant = storedBody
+                sourceShell.occupantHumanoid = storedBody:FindFirstChildOfClass("Humanoid")
+            end
+        else
+            storeBodyInShell(sourceShell, current)
+        end
     elseif not sourceShell and current ~= getCharacter() then
         current:Destroy()
     end
