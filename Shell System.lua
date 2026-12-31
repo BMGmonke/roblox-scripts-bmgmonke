@@ -897,6 +897,24 @@ local function makeTool(name, color)
                     animateDissolve(occupant,occupant:GetPivot().Position)
                     occupant:Destroy()
                 end
+
+                -- Stand back up gradually after the clone has dissolved; no crouch snap.
+                local standRows={0.88,0.76,0.63,0.50,0.38,0.27,0.17,0.09,0.03,0}
+                playRows(standRows,function(alpha)
+                    setPose({
+                        RightShoulder={r=Vector3.new(48*alpha,0,-68*alpha)},
+                        LeftShoulder={r=Vector3.new(22*alpha,0,42*alpha)},
+                        RightElbow={r=Vector3.new(0,0,-64*alpha)},
+                        LeftElbow={r=Vector3.new(0,0,52*alpha)},
+                        RightHip={r=Vector3.new(-48*alpha,0,0)},
+                        LeftHip={r=Vector3.new(-48*alpha,0,0)},
+                        RightKnee={r=Vector3.new(72*alpha,0,0)},
+                        LeftKnee={r=Vector3.new(72*alpha,0,0)},
+                        Waist={r=Vector3.new(40*alpha,0,0)},
+                        Neck={r=Vector3.new(-12*alpha,0,0)}
+                    })
+                    cameraAt(8.2,3.4,6.0,0,1.6,0,56)
+                end)
                 clearPose()
 
                 -- Let the burning wreck remain visible briefly, then clear it.
