@@ -65,3 +65,5 @@ conn=RS.RenderStepped:Connect(function()
  play(kind,speed)
  if t>=12.667 then conn:Disconnect(); h.AutoRotate=auto; if anim then anim.Disabled=false end end
 end)
+
+-- CI retrigger: frame-by-frame trace validation.
